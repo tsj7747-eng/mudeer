@@ -347,7 +347,7 @@ const MODE = T_ARG ? 'teacher' : hashArg('p') ? 'parent' : 'admin';
 document.documentElement.classList.toggle('portal', MODE !== 'admin');
 const KEY = T_ARG || hashArg('p');
 let token = store.get('mdr.token');
-const APP_VER = '4.10'; // ارفعه مع site/version.json في كل نشر
+const APP_VER = '4.11'; // ارفعه مع site/version.json في كل نشر
 const DEV = store.get('mdr.dev') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('mdr.dev', DEV);
 const devInfo = () => { const u = navigator.userAgent; return {device:DEV, deviceName:`${/iPhone|iPad/.test(u) ? 'آيفون' : /Android/.test(u) ? 'أندرويد' : 'كمبيوتر'} · ${/Edg/.test(u) ? 'Edge' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'متصفح'}`}; };
 const ERR = {
@@ -496,6 +496,31 @@ const sigImg = (s, h) => s && s.img ? `<img src="${esc(s.img)}" alt="توقيع 
 /* ---------- uploads ---------- */
 const fileField = (id, label) => `<div class="f full"><label for="${id}">${esc(label)}</label><input id="${id}" type="file" accept="application/pdf,image/png,image/jpeg,image/webp"><span class="hint">PDF أو صورة، حتى ١٠ ميجابايت.</span></div>`;
 function guessType(f){ const e = (f.name.split('.').pop()||'').toLowerCase(); return ({pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'})[e] || f.type || ''; }
+// عدة صور وشواهد دفعة واحدة؛ صور الجوال تُصغَّر قبل الرفع (أقصى بُعد ١٦٠٠ بكسل) فيسرع الرفع وتصغر المساحة
+const filesField = (id, label, max) => `<div class="f full"><label for="${id}">${esc(label)}</label><input id="${id}" type="file" multiple accept="image/*,application/pdf"><span class="hint">اختر حتى ${max} صور أو ملفات PDF مرة وحدة، من الكاميرا أو المعرض.</span><div id="${id}_n" class="hint"></div></div>`;
+function shrinkImage(f){
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(f.type || '') || f.size < 600 * 1024) return Promise.resolve(f);
+  return new Promise(res => { const url = URL.createObjectURL(f), im = new Image();
+    im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob(b => res(b && b.size < f.size ? new File([b], f.name.replace(/\.\w+$/, '') + '.jpg', {type:'image/jpeg'}) : f), 'image/jpeg', 0.82); };
+    im.onerror = () => { URL.revokeObjectURL(url); res(f); }; im.src = url; });
+}
+async function uploadMany(inputId, max){
+  const el = document.getElementById(inputId), list = [...((el && el.files) || [])];
+  if (list.length > max) { toast(`الحد ${max} ملفات في المرة الواحدة`, 'bad'); return false; }
+  const out = [];
+  for (let i = 0; i < list.length; i++) { const f = await shrinkImage(list[i]);
+    if (f.size > 10 * 1024 * 1024) { toast(`الملف «${list[i].name}» أكبر من ١٠ ميجابايت`, 'bad'); return false; }
+    toast(`جارٍ رفع ${i + 1} من ${list.length}…`); const a = await uploadFile(f); if (!a) return false; out.push(a); }
+  return out;
+}
+async function uploadFile(f){
+  const headers = {'Content-Type': guessType(f), 'X-File-Name': encodeURIComponent(f.name)};
+  if (MODE === 'teacher') headers['X-Key'] = 't:' + KEY; if (MODE === 'parent') headers['X-Key'] = 'p:' + KEY;
+  try { const r = await api('/files', {method:'POST', headers, body:f}); return {id:r.id, name:f.name, type:r.type, size:r.size, at:Date.now()}; }
+  catch(e){ toast(errMsg(e),'bad'); return false; }
+}
 async function uploadFrom(inputId){
   const el = document.getElementById(inputId); const f = el && el.files && el.files[0]; if (!f) return null;
   const headers = {'Content-Type': guessType(f), 'X-File-Name': encodeURIComponent(f.name)};
@@ -3752,7 +3777,7 @@ function planFollowForm(id){
       <div class="f"><label for="pf_r">سبب عدم التنفيذ</label><input id="pf_r" placeholder="عند عدم التنفيذ"></div>
       <div class="f full"><label for="pf_a">إجراءات التحسين أو ملاحظة</label><input id="pf_a"></div>${fileField('pf_file', 'شاهد التنفيذ (اختياري)')}</div>` : ''}
     <h4 style="margin:14px 0 4px">سجل المتابعة</h4>${hist.length ? `<div class="list">${hist.map(h => `<div class="row"><div><div class="t">${esc(h.done || '')}${h.occ ? ' · ' + esc('الفصل ' + SEM_N[h.occ.split('-')[0]] + ' الأسبوع ' + h.occ.split('-')[1]) : ''}</div><div class="m">${esc(hij(h.date))}${h.by === 'teacher' ? ' · تقرير المعلم' : ''}${h.reason ? ' · السبب: ' + esc(h.reason) : ''}${h.action ? ' · ' + esc(h.action) : ''}${h.count ? ' · المستفيدون: ' + esc(h.count) : ''}</div>${h.text ? `<div class="m" style="white-space:pre-wrap">${esc(h.text)}</div>` : ''}</div><div class="tools">${[h.file, ...(h.files || [])].filter(Boolean).map(f => `<a class="btn sm" href="${esc(fileUrl(f.id))}" target="_blank" rel="noopener">${esc(f.name || 'الشاهد')}</a>`).join('')}</div></div>`).join('')}</div>` : '<div class="empty">لا متابعات بعد.</div>'}`,
-    isAdmin() ? `<button class="btn pri" id="ok">حفظ المتابعة</button>${p.src === 'teacher' ? `<button class="btn" data-act="tInitDecide" data-id="${id}">الاعتماد</button>` : `<button class="btn" data-act="planEdit" data-id="${id}">تعديل البرنامج</button>`}<button class="btn" data-act="close">إغلاق</button>` : `<button class="btn" data-act="close">إغلاق</button>`, true);
+    isAdmin() ? `<button class="btn pri" id="ok">حفظ المتابعة</button>${(() => { const t = S.teachers.find(x => x.id === p.teacherId); const wa = t && waLink(t.phone, `المكرم الأستاذ/ ${t.name}\nالسلام عليكم ورحمة الله وبركاته\nبعد تنفيذ ${kindN(p)} «${p.name}» نأمل رفع صور التنفيذ وشواهده من رابطك الخاص (اضغط «تقرير التنفيذ والصور»):\n${tLink(t, 'init')}\n${principal()} — ${school()}`); return wa ? `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">اطلب الصور من ${esc(t.name.split(' ')[0])}</a>` : ''; })()}${p.src === 'teacher' ? `<button class="btn" data-act="tInitDecide" data-id="${id}">الاعتماد</button>` : `<button class="btn" data-act="planEdit" data-id="${id}">تعديل البرنامج</button>`}<button class="btn" data-act="close">إغلاق</button>` : `<button class="btn" data-act="close">إغلاق</button>`, true);
   if (!isAdmin()) return;
   $('#ok').onclick = async () => { $('#ok').disabled = true; const file = await uploadFrom('pf_file'); if (file === false) { $('#ok').disabled = false; return; }
     const k = fval('pf_o'), d = fval('pf_d'), done = {...(p.done || {})}; if (k) { if (d === 'نعم') done[k] = fval('pf_dt') || today(); else delete done[k]; }
@@ -3765,11 +3790,12 @@ function planForm(id, kind){
   modal((id ? 'تعديل ' : 'إضافة ') + N, `<div class="fg"><div class="f"><label for="pe_type">النوع</label><select id="pe_type"><option value="program" ${ty === 'program' ? 'selected' : ''}>برنامج (يظهر في المهام)</option><option value="initiative" ${ty === 'initiative' ? 'selected' : ''}>مبادرة (تظهر في متابعة المبادرات)</option></select></div>${fl('name', 'الاسم', true)}${fl('goal', 'الهدف العام')}${fl('sub', 'الهدف التفصيلي')}
     <div class="f"><span class="lb">الفصل</span><div class="tools"><label class="check"><input type="checkbox" id="pe_s1" ${sem.includes(1) ? 'checked' : ''}> الأول</label><label class="check"><input type="checkbox" id="pe_s2" ${sem.includes(2) ? 'checked' : ''}> الثاني</label></div></div>
     <div class="f"><label for="pe_w">الأسبوع</label><input id="pe_w" value="${esc((p.weeks || []).join('، '))}" placeholder="مثل: 4 أو 4، 9"><span class="hint">اتركه فارغًا للبرامج المستمرة طوال العام.</span></div>
+    <div class="f"><label for="pe_tid">المعلم المنفذ (يرفع الصور من رابطه)</label><select id="pe_tid"><option value="">— لا أحد —</option>${sortBy(S.teachers, 'name').map(t => `<option value="${esc(t.id)}" ${p.teacherId === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
     ${fl('owner', 'المسؤول الرئيس')}${fl('helper', 'المساند')}${fl('targets', 'المستهدفون')}${fl('method', 'أسلوب التنفيذ')}${fl('kpi', 'مؤشر الإنجاز', true)}${fl('evidence', 'الشواهد', true)}</div>`,
     `<button class="btn pri" id="ok">حفظ</button>${id ? `<button class="btn danger" data-act="planDel" data-id="${id}">حذف</button>` : ''}<button class="btn" data-act="close">إلغاء</button>`, true);
   $('#ok').onclick = async () => { const name = fval('pe_name'); if (!name) return toast('اكتب الاسم', 'bad');
     const weeks = [...new Set((latinDig(fval('pe_w')).match(/\d+/g) || []).map(Number).filter(n => n >= 1 && n <= 22))];
-    const d = {type:fval('pe_type'), typeSet:true, name, goal:fval('pe_goal'), sub:fval('pe_sub'), sem:[1, 2].filter(n => document.getElementById('pe_s' + n).checked), weeks, cont:!weeks.length, owner:fval('pe_owner'), helper:fval('pe_helper'), targets:fval('pe_targets'), method:fval('pe_method'), kpi:fval('pe_kpi'), evidence:fval('pe_evidence')};
+    const d = {type:fval('pe_type'), typeSet:true, name, goal:fval('pe_goal'), sub:fval('pe_sub'), sem:[1, 2].filter(n => document.getElementById('pe_s' + n).checked), weeks, cont:!weeks.length, teacherId:fval('pe_tid'), owner:fval('pe_owner') || (S.teachers.find(t => t.id === fval('pe_tid')) || {}).name || '', helper:fval('pe_helper'), targets:fval('pe_targets'), method:fval('pe_method'), kpi:fval('pe_kpi'), evidence:fval('pe_evidence')};
     if (await (id ? put('plan/' + id, d, true) : put('plan/' + newId(), {...d, src:'manual', done:{}, follow:[], createdAt:Date.now()}))) { closeModal(); toast(fval('pe_type') === 'initiative' ? 'حُفظت في متابعة المبادرات' : 'حُفظ في برامج المهام'); } };
 }
 /* ---------- متابعة المبادرات ---------- */
@@ -3838,9 +3864,9 @@ function tInitDecideForm(id){
 }
 function teacherInitPanel(){
   const L = sortBy(S.plan, 'createdAt', -1);
-  return `<section class="panel"><h3>مبادراتي</h3><p class="sub">أضف مبادرتك لتعتمدها الإدارة، وبعد التنفيذ أرفق تقرير التنفيذ وشواهده.</p>
+  return `<section class="panel"><h3>مبادراتي</h3><p class="sub">أضف مبادرتك لتعتمدها الإدارة. وبعد تنفيذ أي مبادرة (مبادرتك أو ما أسندته لك الإدارة) اضغط «تقرير التنفيذ» وارفع صورها وشواهدها من هنا.</p>
     ${L.length ? `<div class="list">${L.map(p => { const [c, l] = pStat(p); return `<div class="row"><div style="flex:1;min-width:200px"><div class="t">${esc(p.name)}</div><div class="m">${esc(pWhen(p))}${(p.follow || []).length ? ' · ' + p.follow.length + ' تقرير' : ''}</div>${p.decNote ? `<div class="m">ملاحظة الإدارة: ${esc(p.decNote)}</div>` : ''}</div>
-      <div class="tools"><span class="chip ${c}">${l}</span>${p.status === 'proposed' ? `<button class="btn sm" data-act="tInitEdit" data-id="${p.id}">تعديل</button>` : ''}${p.approved ? `<button class="btn sm pri" data-act="tInitReport" data-id="${p.id}">تقرير التنفيذ</button>` : ''}</div></div>`; }).join('')}</div>` : '<div class="empty">لم تضف مبادرات بعد.</div>'}
+      <div class="tools"><span class="chip ${c}">${l}</span>${p.status === 'proposed' ? `<button class="btn sm" data-act="tInitEdit" data-id="${p.id}">تعديل</button>` : ''}${p.src !== 'teacher' ? '<span class="chip mute">من الإدارة</span>' : ''}${p.approved || p.src !== 'teacher' ? `<button class="btn sm pri" data-act="tInitReport" data-id="${p.id}">تقرير التنفيذ والصور</button>` : ''}</div></div>`; }).join('')}</div>` : '<div class="empty">لم تضف مبادرات بعد.</div>'}
     <div style="margin-top:10px"><button class="btn pri" data-act="tInitEdit">إضافة مبادرة</button></div></section>`;
 }
 function tInitForm(id){
@@ -3861,10 +3887,11 @@ function tInitReportForm(id){
   const p = S.plan.find(x => x.id === id); if (!p) return;
   modal('تقرير التنفيذ — ' + p.name, `<div class="fg"><div class="f"><label for="tr_d">نُفذت؟</label><select id="tr_d"><option>نعم</option><option>جزئيًا</option><option>لا</option></select></div>
     <div class="f"><label for="tr_dt">تاريخ التنفيذ</label><input id="tr_dt" type="date" value="${today()}"></div><div class="f"><label for="tr_c">عدد المستفيدين</label><input id="tr_c" inputmode="numeric"></div>
-    <div class="f full"><label for="tr_x">ما الذي نُفذ؟ (أو سبب عدم التنفيذ)</label><textarea id="tr_x" rows="4"></textarea></div>${fileField('tr_f1', 'شاهد (صورة أو PDF)')}${fileField('tr_f2', 'شاهد آخر (اختياري)')}</div>`,
+    <div class="f full"><label for="tr_x">ما الذي نُفذ؟ (أو سبب عدم التنفيذ)</label><textarea id="tr_x" rows="4"></textarea></div>${filesField('tr_fs', 'صور التنفيذ والشواهد', 8)}</div>`,
     `<button class="btn pri" id="ok">إرسال التقرير</button><button class="btn" data-act="close">إلغاء</button>`, true);
+  $('#tr_fs').onchange = e => { const n = e.target.files.length; $('#tr_fs_n').textContent = n ? `اخترت ${n} ${n > 8 ? '— الحد ٨' : ''}` : ''; };
   $('#ok').onclick = async () => { const text = fval('tr_x'); if (!text) return toast('اكتب ما نُفذ', 'bad'); $('#ok').disabled = true;
-    const files = []; for (const f of ['tr_f1', 'tr_f2']) { const a = await uploadFrom(f); if (a === false) { $('#ok').disabled = false; return; } if (a) files.push(a); }
+    const files = await uploadMany('tr_fs', 8); if (files === false) { $('#ok').disabled = false; return; }
     try { const r = await api(`/t/${KEY}/plan/${id}`, {method:'POST', json:{report:{done:fval('tr_d'), date:fval('tr_dt'), count:fval('tr_c'), text, attachments:files}}});
       upsert('plan', id, r.doc); closeModal(); render(); toast('أُرسل التقرير للإدارة'); } catch(e){ toast(errMsg(e), 'bad'); $('#ok').disabled = false; } };
 }
