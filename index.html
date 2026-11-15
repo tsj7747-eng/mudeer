@@ -347,7 +347,7 @@ const MODE = T_ARG ? 'teacher' : hashArg('p') ? 'parent' : 'admin';
 document.documentElement.classList.toggle('portal', MODE !== 'admin');
 const KEY = T_ARG || hashArg('p');
 let token = store.get('mdr.token');
-const APP_VER = '4.9.1'; // ارفعه مع site/version.json في كل نشر
+const APP_VER = '4.10'; // ارفعه مع site/version.json في كل نشر
 const DEV = store.get('mdr.dev') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('mdr.dev', DEV);
 const devInfo = () => { const u = navigator.userAgent; return {device:DEV, deviceName:`${/iPhone|iPad/.test(u) ? 'آيفون' : /Android/.test(u) ? 'أندرويد' : 'كمبيوتر'} · ${/Edg/.test(u) ? 'Edge' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'متصفح'}`}; };
 const ERR = {
@@ -593,6 +593,40 @@ function absAskDoc(p){ const days = p.absDays || [];
   <p>وأتعهد بمتابعة انتظام ابني في الدراسة، والتواصل مع المدرسة عند غيابه.</p>${sigRow('ولي الأمر', p.parentSig?.name || p.parentName, p.parentSig)}
   <h4>رابعًا: إجراء المدرسة</h4>${Object.entries(PAR_ACT).map(([k,v]) => optBox(p.action === k, v)).join('')}${sigRow(p.actRole || 'مدير المدرسة', p.actName || principal(), p.actionSig)}
   <div class="foot">يُحفظ أصل النموذج في ملف الطالب، ويُسلَّم صورة منه لولي الأمر.</div></div>`; }
+// منصة مدرستي: إشعار غياب عن الدروس، ومساءلة عدم الدخول وإنجاز المهام (نموذجا مدرسة خف ١٤٤٨هـ)
+const MAD_WHY = ['عدم توفر جهاز','ضعف الإنترنت','نسيان بيانات الدخول','ظرف صحي','أخرى'];
+const MAD_TASK = ['درس','واجب','اختبار'];
+const MAD_ACT = {creds:'يُزوَّد الطالب ببيانات الدخول، ويُدرَّب على استخدام المنصة.', grace:'يُمهل الطالب لإنجاز المهام الفائتة خلال ( {n} ) أيام.', refer:'يُحال الطالب إلى الموجه الطلابي لمتابعة حالته.'};
+// إعدادات نماذج ولي الأمر التي يرد عليها ويوقّعها، ثم تتخذ المدرسة إجراءها
+const PFORM = {
+  absAsk:{why:'أفيدكم بأن غياب ابني كان للأسباب الآتية:', must:true, att:true, act:PAR_ACT},
+  madAsk:{why:'أفيدكم بأن عدم دخول ابني إلى المنصة كان للأسباب الآتية (تفصيل):', reasons:MAD_WHY, act:MAD_ACT, multi:true},
+  madNotice:{why:'توضيح السبب (اختياري):', reasons:MAD_WHY}
+};
+const madReasons = p => `<div style="display:flex;gap:4px 18px;flex-wrap:wrap">${MAD_WHY.map(r => optBox((p.reasons || []).includes(r), r)).join('')}</div>`;
+const madSigs = (p, lead) => `<div class="sigs">${lead ? `<div class="s"><span>رائد الفصل</span><span>${esc(p.leader || '')}</span><div></div></div>` : ''}<div class="s"><b>مدير المدرسة</b><span>${esc(principal())}</span><div></div></div></div>`;
+const madActs = p => (p.action || '').split(',').filter(Boolean);
+function madAskDoc(p){ const rows = (p.tasks || []).filter(r => r.subject || r.desc); while (rows.length < 4 && !p.parentSig) rows.push({});
+  return `<div class="paper">${docHead('نموذج مساءلة طالب لعدم دخول منصة مدرستي', '', p.no, hij(p.date))}
+  <h4>أولًا: بيانات الطالب</h4><table><tr><th>اسم الطالب</th><td>${esc(p.student)}</td><th>رقم الهوية</th><td class="num">${esc(p.nid || '—')}</td></tr><tr><th>الصف / الفصل</th><td>${esc(p.grade || '—')}</td><th>اسم ولي الأمر</th><td>${esc(p.parentName || '—')}</td></tr><tr><th>جوال ولي الأمر</th><td class="ltr">${esc(p.parentPhone || '—')}</td><th>صلة القرابة</th><td>${esc(p.relation || '—')}</td></tr></table>
+  <h4>ثانيًا: إشعار ولي الأمر</h4><p>المكرم ولي أمر الطالب/ <b>${esc(p.student)}</b> &nbsp; حفظه الله<br>السلام عليكم ورحمة الله وبركاته، وبعد:</p>
+  <p>نفيدكم بأنه لوحظ عدم دخول ابنكم إلى منصة مدرستي، وعدم إنجازه المهام المكلَّف بها، وذلك على النحو الآتي:</p>
+  <table><tr><th style="width:6%">م</th><th>المادة</th><th>المهمة غير المنجزة (درس / واجب / اختبار)</th><th>تاريخ التكليف</th><th>معلم المادة</th></tr>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.subject || '')}</td><td>${esc([r.type, r.desc].filter(Boolean).join(': '))}</td><td>${r.date ? esc(hij(r.date)) : '.... / .... / ١٤٤٨هـ'}</td><td>${esc(r.teacher || '')}</td></tr>`).join('')}</table>
+  <p>ونظرًا لأهمية المنصة في متابعة تعلّم ابنكم وتقويمه، نأمل منكم إيضاح أسباب ذلك، ومتابعة دخوله إلى المنصة، وإنجاز ما فاته من مهام. شاكرين تعاونكم،</p>
+  ${madSigs(p, true)}
+  <h4>ثالثًا: إفادة ولي الأمر</h4><p>أفيدكم بأن عدم دخول ابني إلى المنصة كان للأسباب الآتية:</p>${madReasons(p)}
+  ${p.parentNote ? `<p style="white-space:pre-wrap">${esc(p.parentNote)}</p>` : p.parentSig ? '' : '<p class="pend">لم يرد ولي الأمر بعد.</p>'}
+  <p>وأتعهد بمتابعة دخول ابني إلى المنصة يوميًا، وإنجاز ما يُكلَّف به من مهام.</p>${sigRow('ولي الأمر', p.parentSig?.name || p.parentName, p.parentSig)}
+  <h4>رابعًا: إجراء المدرسة</h4>${Object.entries(MAD_ACT).map(([k,v]) => optBox(madActs(p).includes(k), v.replace('{n}', p.graceDays || '   '))).join('')}${sigRow(p.actRole || 'مدير المدرسة', p.actName || principal(), p.actionSig)}
+  <div class="foot">يُحفظ أصل النموذج في ملف الطالب، ويُسلَّم صورة منه لولي الأمر.</div></div>`; }
+function madNoticeDoc(p){
+  return `<div class="paper">${docHead('إشعار غياب طالب عن منصة مدرستي', '', p.no, hij(p.createdAt ? isoDay(new Date(p.createdAt)) : p.date))}
+  <p>المكرم ولي أمر الطالب/ <b>${esc(p.student)}</b> &nbsp; الصف: <b>${esc(p.grade || '—')}</b> &nbsp; حفظه الله<br>السلام عليكم ورحمة الله وبركاته، وبعد:</p>
+  <p>نفيدكم بأن ابنكم لم يحضر الدروس في منصة مدرستي يوم <b>${esc(dayName(p.date))}</b> الموافق <b>${esc(hij(p.date))}</b>، نأمل توضيح السبب:</p>${madReasons(p)}
+  ${p.parentNote ? `<p style="white-space:pre-wrap">توضيح ولي الأمر: ${esc(p.parentNote)}</p>` : ''}
+  <p>علمًا بأن عدم حضور الدروس في المنصة يؤثر على مستوى ابنكم الدراسي، شاكرين لكم تعاونكم.</p>
+  ${sigRow('ولي الأمر', p.parentSig?.name || p.parentName, p.parentSig)}${madSigs(p, false)}
+  <div class="foot">${esc(school())}.</div></div>`; }
 function kindSentence(n){
   const by = n.minutes ? ` بمقدار ${n.minutes} دقيقة` : '', per = n.period ? (isNaN(+n.period) ? n.period : 'الحصة ' + n.period) : '';
   if (n.kind === 'غياب') return 'تبيّن تغيّبكم عن العمل';
@@ -648,6 +682,8 @@ const PKINDS = {
 };
 function parentDoc(p){
   if (p.form === 'absAsk') return absAskDoc(p);
+  if (p.form === 'madAsk') return madAskDoc(p);
+  if (p.form === 'madNotice') return madNoticeDoc(p);
   return `<div class="paper">${docHead(p.kind, '', p.no, hij(p.date || isoDay(new Date(p.createdAt||Date.now()))))}
   <table><tr><th>اسم الطالب</th><td>${esc(p.student)}</td><th>الصف</th><td>${esc(p.grade||'—')}</td></tr>
   <tr><th>ولي الأمر</th><td>${esc(p.parentName||'—')}</td><th>الجوال</th><td class="ltr">${esc(p.parentPhone||'—')}</td></tr></table>
@@ -1113,7 +1149,7 @@ function viewParent(id, fallback){
   const wa = waLink(p.parentPhone, parentMsg(p));
   modal(p.kind + ' — ' + p.student, parentDoc(p),
     `${!p.parentSig && !p.noSign ? `<button class="btn pri" data-act="signParent" data-id="${id}">توقيع ولي الأمر</button>` : ''}
-     ${isAdmin() && p.form && p.parentSig && !p.action ? `<button class="btn pri" data-act="parAct" data-id="${id}">إجراء المدرسة</button>` : ''}
+     ${isAdmin() && PFORM[p.form]?.act && p.parentSig && !p.action ? `<button class="btn pri" data-act="parAct" data-id="${id}">إجراء المدرسة</button>` : ''}
      ${isAdmin() && wa ? `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">إرسال لولي الأمر واتساب</a>` : ''}
      ${isAdmin() ? `<button class="btn" data-act="copy" data-v="${esc(parentLink(p))}">نسخ رابط التوقيع</button><button class="btn" data-act="attachP" data-id="${id}">إرفاق مستند</button>` : ''}
      ${MODE === 'admin' ? `<button class="btn" data-act="printParent" data-id="${id}">طباعة / PDF</button>
@@ -1121,6 +1157,7 @@ function viewParent(id, fallback){
      ${isAdmin() ? `<button class="btn danger" data-act="delParent" data-id="${id}">حذف</button>` : ''}`, true);
 }
 function parActForm(id){ const p = S.parents.find(x => x.id === id); if (!p) return;
+  if (p.form === 'madAsk') return madActForm(p);
   modal('إجراء المدرسة — ' + p.student, `<div class="notice-bar info" style="white-space:pre-wrap">إفادة ولي الأمر: ${esc(p.parentNote || '')}</div><div class="f full"><span class="lb">الإجراء</span><div class="radios">${Object.entries(PAR_ACT).map(([k,v],i) => `<label><input type="radio" name="pact" value="${k}" ${i === 0 ? 'checked' : ''}> ${esc(v)}</label>`).join('')}</div></div>${byField('a_by', 'صاحب الإجراء')}${sigField('sig_a', 'التوقيع', '')}`,
     `<button class="btn pri" id="ok">اعتماد الإجراء</button><button class="btn" data-act="close">إلغاء</button>`);
   requestAnimationFrame(() => mountSig('sig_a'));
@@ -1128,22 +1165,41 @@ function parActForm(id){ const p = S.parents.find(x => x.id === id); if (!p) ret
     if (!await put('parents/' + id, {action, actRole:who.role, actName:who.name, actionSig:{img:sig, name:who.name, at:Date.now()}}, true)) { $('#ok').disabled = false; return; }
     if (action === 'accept' && p.studentId) for (const d of p.absDays || []) await save2('attendance', d, {[p.studentId]:'غياب بعذر'});
     toast('اعتُمد الإجراء'); viewParent(id); }; }
+// إجراء المدرسة في مساءلة منصة مدرستي: يجوز أكثر من إجراء، ومهلة بالأيام
+function madActForm(p){ const id = p.id;
+  modal('إجراء المدرسة — ' + p.student, `<div class="notice-bar info" style="white-space:pre-wrap">أسباب ولي الأمر: ${esc((p.reasons || []).join('، ') || '—')}${p.parentNote ? '\n' + esc(p.parentNote) : ''}</div>
+    <div class="f full"><span class="lb">الإجراء (يمكن اختيار أكثر من واحد)</span>${Object.entries(MAD_ACT).map(([k,v]) => `<label class="check"><input type="checkbox" name="mact" value="${k}" ${k === 'creds' ? 'checked' : ''}> ${esc(v.replace('{n}', '…'))}</label>`).join('')}</div>
+    <div class="f"><label for="m_days">مدة المهلة (أيام)</label><input id="m_days" type="number" min="1" max="30" value="3" inputmode="numeric"></div>
+    ${byField('a_by', 'صاحب الإجراء')}${sigField('sig_a', 'التوقيع', '')}`,
+    `<button class="btn pri" id="ok">اعتماد الإجراء</button><button class="btn" data-act="close">إلغاء</button>`);
+  requestAnimationFrame(() => mountSig('sig_a'));
+  $('#ok').onclick = async () => { const acts = [...document.querySelectorAll('input[name=mact]:checked')].map(x => x.value); if (!acts.length) return toast('اختر إجراءً واحدًا على الأقل', 'bad');
+    const days = Math.max(1, Math.min(30, parseInt(fval('m_days'), 10) || 0)); if (acts.includes('grace') && !parseInt(fval('m_days'), 10)) return toast('اكتب مدة المهلة', 'bad');
+    const who = byPick('a_by'); if (!who) return; const sig = pads.sig_a?.data(); if (!sig) return toast('وقّع في المربع', 'bad'); $('#ok').disabled = true;
+    if (!await put('parents/' + id, {action:acts.join(','), graceDays:acts.includes('grace') ? String(days) : '', actRole:who.role, actName:who.name, actionSig:{img:sig, name:who.name, at:Date.now()}}, true)) { $('#ok').disabled = false; return; }
+    toast('اعتُمد الإجراء'); viewParent(id); }; }
 function signParentForm(id){
   const p = S.parents.find(x => x.id === id); if (!p) return;
+  const cfg = PFORM[p.form];
   modal('توقيع ولي الأمر', `<div class="notice-bar info" style="white-space:pre-wrap">${esc(p.body)}</div><div class="fg">
     <div class="f"><label for="ps_n">اسم ولي الأمر</label><input id="ps_n" value="${esc(p.parentName)}"></div>
     <div class="f"><label for="ps_p">الجوال</label><input id="ps_p" dir="ltr" inputmode="tel" value="${esc(p.parentPhone)}"></div>
-    ${p.form ? `<div class="f"><label for="ps_rel">صلة القرابة</label><select id="ps_rel">${selOpts(['الأب','الأم','الأخ','العم','الخال','الجد','أخرى'])}</select></div><div class="f"><label for="ps_att">المرفقات</label><select id="ps_att">${selOpts(PAR_ATT, 'لا يوجد')}</select></div><div class="f full"><label for="ps_note">أفيدكم بأن غياب ابني كان للأسباب الآتية:</label><textarea id="ps_note"></textarea></div>` : '<div class="f full"><label for="ps_note">ملاحظة ولي الأمر</label><input id="ps_note" placeholder="اختياري"></div>'}
+    ${cfg ? `<div class="f"><label for="ps_rel">صلة القرابة</label><select id="ps_rel">${selOpts(['الأب','الأم','الأخ','العم','الخال','الجد','أخرى'])}</select></div>${cfg.att ? `<div class="f"><label for="ps_att">المرفقات</label><select id="ps_att">${selOpts(PAR_ATT, 'لا يوجد')}</select></div>` : ''}
+      ${cfg.reasons ? `<div class="f full"><span class="lb">السبب</span>${cfg.reasons.map(r => `<label class="check"><input type="checkbox" name="ps_why" value="${esc(r)}"> ${esc(r)}</label>`).join('')}</div>` : ''}
+      <div class="f full"><label for="ps_note">${esc(cfg.why)}</label><textarea id="ps_note"></textarea></div>` : '<div class="f full"><label for="ps_note">ملاحظة ولي الأمر</label><input id="ps_note" placeholder="اختياري"></div>'}
     ${fileField('ps_file', 'إرفاق عذر أو مستند')}
     ${sigField('sig_pr', 'توقيع ولي الأمر', '')}</div>`,
     `<button class="btn pri" id="ok">أقر وأوقّع</button><button class="btn" data-act="close">إلغاء</button>`);
   requestAnimationFrame(() => mountSig('sig_pr'));
   $('#ok').onclick = async () => {
     const name = fval('ps_n'); if (!name) return toast('اكتب اسم ولي الأمر', 'bad');
-    if (p.form && !fval('ps_note')) return toast('اكتب أسباب الغياب', 'bad');
+    const why = [...document.querySelectorAll('input[name=ps_why]:checked')].map(x => x.value);
+    if (cfg?.must && !fval('ps_note')) return toast('اكتب أسباب الغياب', 'bad');
+    if (cfg?.reasons && !why.length) return toast('اختر السبب', 'bad');
+    if (why.includes('أخرى') && !fval('ps_note')) return toast('اكتب السبب الآخر في المربع', 'bad');
     const sig = pads.sig_pr?.data(); if (!sig) return toast('وقّع في المربع', 'bad');
     $('#ok').disabled = true; const att = await uploadFrom('ps_file'); if (att === false) { $('#ok').disabled = false; return; }
-    const upd = {parentName:name, parentPhone:fval('ps_p'), parentNote:fval('ps_note'), ...(p.form ? {relation:fval('ps_rel'), parentAttach:fval('ps_att')} : {}), parentSig:{img:sig, name, at:Date.now(), by:me.id}};
+    const upd = {parentName:name, parentPhone:fval('ps_p'), parentNote:fval('ps_note'), ...(cfg ? {relation:fval('ps_rel'), parentAttach:cfg.att ? fval('ps_att') : '', reasons:why} : {}), parentSig:{img:sig, name, at:Date.now(), by:me.id}};
     if (att) upd.attachments = [...(p.attachments||[]), att];
     if (await put('parents/' + id, upd, true)) { toast('حُفظ توقيع ولي الأمر'); viewParent(id); } else $('#ok').disabled = false;
   };
@@ -1338,7 +1394,7 @@ function studentFile(id){
     <div class="kpis"><div class="kpi"><span class="v">${st.rate === null ? '—' : st.rate + '٪'}</span><span class="l">نسبة الحضور</span></div><div class="kpi ${st.abs ? 'warn' : ''}"><span class="v">${st.abs}</span><span class="l">غياب بلا عذر</span></div><div class="kpi"><span class="v">${st.late}</span><span class="l">تأخر</span></div><div class="kpi ${st.inc.length ? 'bad' : ''}"><span class="v">${st.inc.length}</span><span class="l">مخالفات</span></div></div>
     <h3 style="font-size:15px">سجل السلوك</h3>
     ${st.inc.length ? `<div class="list">${sortBy(st.inc, 'date', -1).map(i => `<div class="row"><div><div class="t">${esc(DEGREES[i.deg]?.t || '')}</div><div class="m">${esc(hij(i.date))} — ${esc(i.desc || '')}</div></div><span class="chip ${i.status === 'closed' ? 'ok' : 'warn'}">${i.status === 'closed' ? 'عولجت' : 'مفتوحة'}</span></div>`).join('')}</div>` : '<div class="empty">لا توجد مخالفات مسجلة.</div>'}`,
-    isAdmin() ? `<button class="btn pri" data-act="stuParent" data-id="${id}">إشعار لولي الأمر</button>${stuStat(id).abs ? `<button class="btn" data-act="stuAbsAsk" data-id="${id}">مساءلة غياب لولي الأمر</button>` : ''}<button class="btn" data-act="recPick" data-id="${id}">إصدار محضر</button><button class="btn" data-act="stuLetter" data-id="${id}">إصدار خطاب</button><button class="btn" data-act="addIncident" data-id="${id}">تسجيل مخالفة</button>` : '', true);
+    isAdmin() ? `<button class="btn pri" data-act="stuParent" data-id="${id}">إشعار لولي الأمر</button>${stuStat(id).abs ? `<button class="btn" data-act="stuAbsAsk" data-id="${id}">مساءلة غياب لولي الأمر</button>` : ''}<button class="btn" data-act="stuMad" data-id="${id}">منصة مدرستي</button><button class="btn" data-act="recPick" data-id="${id}">إصدار محضر</button><button class="btn" data-act="stuLetter" data-id="${id}">إصدار خطاب</button><button class="btn" data-act="addIncident" data-id="${id}">تسجيل مخالفة</button>` : '', true);
 }
 // ينشئ نموذجًا يوقّعه ولي الأمر من رابطه
 async function parentNotice(sid, kind, body, extra){
@@ -4041,6 +4097,8 @@ const NOTICES = [
   {id:'absAsk', g:'الغياب والتأخر', t:'مساءلة ولي الأمر عن غياب طالب', form:'absAsk', need:st => st.abs > 0, b:(s,d,st) => `نفيدكم بأن ابنكم تغيّب دون عذر (${st.abs}) يوم. نأمل الاطلاع على النموذج وكتابة أسباب الغياب والتوقيع.`},
   {id:'late', g:'الغياب والتأخر', t:'تنبيه تأخر صباحي', need:st => st.late > 0, b:(s,d,st) => `تكرر تأخر ابنكم عن بداية اليوم الدراسي (${st.late}) مرة. نأمل التعاون في حضوره قبل بدء الطابور الصباحي.`},
   {id:'lineLate', g:'الغياب والتأخر', t:'إشعار تأخر عن الطابور', f:['date'], o:['time'], tl:'وقت الحضور (اختياري)', b:(s,d) => `تأخر ابنكم عن الطابور الصباحي يوم ${dayTxt(d.date)}${d.time ? `، وكان حضوره الساعة ${tm(d.time)}` : ''}. نأمل الحرص على حضوره قبل بدء الطابور، علمًا بأن التأخر يُرصد في سجل المواظبة.`},
+  {id:'madAbs', g:'منصة مدرستي', t:'إشعار غياب طالب عن منصة مدرستي', form:'madNotice', f:['date'], tl0:'يوم الغياب عن المنصة', b:(s,d) => `نفيدكم بأن ابنكم لم يحضر الدروس في منصة مدرستي يوم ${dayTxt(d.date)}. نأمل الاطلاع على الإشعار وتوضيح السبب والتوقيع.`},
+  {id:'madAsk', g:'منصة مدرستي', t:'مساءلة طالب لعدم دخول منصة مدرستي', form:'madAsk', tasks:true, b:() => 'نفيدكم بأنه لوحظ عدم دخول ابنكم إلى منصة مدرستي، وعدم إنجازه المهام المكلَّف بها. نأمل الاطلاع على النموذج وتوضيح الأسباب والتوقيع.'},
   {id:'inc', g:'السلوك', t:'إشعار مخالفة سلوكية', need:st => st.inc.length > 0, b:(s,d,st) => { const i = lastInc(st); return `سُجلت على ابنكم يوم ${dayTxt(i.date)} مخالفة من ${DEGREES[i.deg]?.t || ''}${i.desc ? `: ${i.desc}` : ''}. طُبقت الإجراءات وفق قواعد السلوك والمواظبة، ونأمل تعاونكم في توجيهه.`; }},
   {id:'warn', g:'السلوك', t:'إنذار سلوكي', need:st => st.inc.length > 0, b:(s,d,st) => `بلغ عدد المخالفات السلوكية المسجلة على ابنكم (${st.inc.length}). نوجه هذا الإنذار وفق قواعد السلوك والمواظبة، ونأمل تعاونكم في متابعته.`},
   {id:'praise', g:'السلوك', t:'شكر وتقدير', noSign:true, b:() => 'يسر إدارة المدرسة أن تشيد بانضباط ابنكم وتميزه، وتشكر لكم حسن متابعتكم، راجين له دوام التوفيق.'},
@@ -4060,15 +4118,27 @@ function noticeForm(sid, pre){
   const md = () => q.mode || (tp().noSign ? 'text' : 'sign');
   const ok_ = s => !tp().need || tp().need(stuStat(s.id));
   const chosen = () => S.students.filter(s => q.sel.has(s.id) && ok_(s));
-  const missing = () => (tp().f || []).some(k => !q.d[k]);
+  q.tasks = [{}, {}, {}, {}]; q.leader = '';
+  const tasksOk = () => !tp().tasks || q.tasks.some(r => r.subject && r.desc);
+  const missing = () => (tp().f || []).some(k => !q.d[k]) || !tasksOk();
+  const tNames = () => sortBy(S.teachers, 'name').map(t => t.name);
+  const taskBox = () => `<div class="f full"><span class="lb">المهام غير المنجزة (عبّئ صفًا واحدًا على الأقل؛ تُطبع للطلاب المحددين كلهم)</span>
+    <div class="tablewrap"><table class="tbl"><thead><tr><th>م</th><th>المادة</th><th>النوع</th><th>المهمة</th><th>تاريخ التكليف</th><th>معلم المادة</th></tr></thead><tbody>${q.tasks.map((r, i) => `<tr><td>${i + 1}</td>
+      <td><select data-tk="${i}" data-k="subject" aria-label="المادة ${i + 1}"><option value=""></option>${selOpts(SUBJECTS, r.subject || '')}</select></td>
+      <td><select data-tk="${i}" data-k="type" aria-label="نوع المهمة ${i + 1}">${selOpts(MAD_TASK, r.type || 'واجب')}</select></td>
+      <td><input data-tk="${i}" data-k="desc" value="${esc(r.desc || '')}" placeholder="مثل: واجب الدرس الثالث" aria-label="المهمة ${i + 1}"></td>
+      <td><input data-tk="${i}" data-k="date" type="date" value="${esc(r.date || '')}" aria-label="تاريخ التكليف ${i + 1}"></td>
+      <td><input data-tk="${i}" data-k="teacher" list="nf_tl" value="${esc(r.teacher || '')}" aria-label="معلم المادة ${i + 1}"></td></tr>`).join('')}</tbody></table></div>
+    <datalist id="nf_tl">${tNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+    <div class="f"><label for="nf_leader">رائد الفصل (اختياري)</label><input id="nf_leader" list="nf_tl" value="${esc(q.leader)}"></div>`;
   const body = s => missing() ? '' : tp().b(s, q.d, stuStat(s.id));
-  const FLD = {date:() => `<div class="f"><label for="nf_date">التاريخ</label><input id="nf_date" type="date" value="${esc(q.d.date)}"></div>`,
+  const FLD = {date:n => `<div class="f"><label for="nf_date">${esc(n?.tl0 || 'التاريخ')}</label><input id="nf_date" type="date" value="${esc(q.d.date)}"></div>`,
     time:n => `<div class="f"><label for="nf_time">${esc(n?.tl || 'الساعة')}</label><input id="nf_time" type="time" value="${esc(q.d.time)}"></div>`,
     subject:() => `<div class="f"><label for="nf_subject">المادة</label><select id="nf_subject">${selOpts(SUBJECTS, q.d.subject)}</select></div>`,
     reason:() => `<div class="f"><label for="nf_reason">السبب</label><select id="nf_reason">${selOpts(CALL_WHY, q.d.reason)}</select></div>`};
   const draw = () => { const list = sortBy(S.students.filter(s => clsOf(s) === q.cls), 'name'), ch = chosen(), n = NOTICES.find(x => x.id === q.type), skip = S.students.filter(s => q.sel.has(s.id) && !ok_(s)).length, one = ch.length === 1;
     $('#nfBody').innerHTML = `<div class="fg"><div class="f"><label for="nf_type">نوع الإشعار</label><select id="nf_type">${[...new Set(NOTICES.map(x => x.g))].map(g => `<optgroup label="${esc(g)}">${NOTICES.filter(x => x.g === g).map(x => `<option value="${x.id}" ${x.id === q.type ? 'selected' : ''}>${esc(x.t)}</option>`).join('')}</optgroup>`).join('')}</select></div>
-        <div class="f"><label for="nf_cls">الفصل</label><select id="nf_cls">${selOpts(classList(), q.cls)}</select></div>${n.form ? byField('nf_by', 'المُصدر') : ''}${[...(n.f || []), ...(n.o || [])].map(k => FLD[k](n)).join('')}</div>
+        <div class="f"><label for="nf_cls">الفصل</label><select id="nf_cls">${selOpts(classList(), q.cls)}</select></div>${n.form ? byField('nf_by', 'المُصدر') : ''}${[...(n.f || []), ...(n.o || [])].map(k => FLD[k](n)).join('')}${n.tasks ? taskBox() : ''}</div>
       <div class="tools"><span class="lb">الطلاب</span><button type="button" class="btn sm" id="nf_all">تحديد الفصل كله</button><button type="button" class="btn sm" id="nf_none">إلغاء التحديد</button><span class="chip info num">المحدد: ${ch.length}</span>${skip ? `<span class="chip mute num">لا ينطبق على ${skip}</span>` : ''}</div>
       <div class="pick" style="margin:8px 0 12px">${list.map(s => `<label class="check"><input type="checkbox" data-nf="${s.id}" ${q.sel.has(s.id) ? 'checked' : ''} ${ok_(s) ? '' : 'disabled'}> ${esc(s.name)}</label>`).join('')}</div>
       <div class="tools"><span class="lb">طريقة الإرسال</span><div class="seg" role="group" aria-label="طريقة الإرسال">${[['text','نص رسالة فقط'],['sign','للتوقيع الإلكتروني'],['pdf','ملف PDF للتوقيع']].map(([k, l]) => `<button type="button" data-nfm="${k}" aria-pressed="${md() === k}">${l}</button>`).join('')}</div></div>
@@ -4080,13 +4150,17 @@ function noticeForm(sid, pre){
     $('#nf_all').onclick = () => { list.filter(ok_).forEach(s => q.sel.add(s.id)); draw(); }; $('#nf_none').onclick = () => { q.sel.clear(); q.text = null; draw(); };
     document.querySelectorAll('[data-nf]').forEach(c => c.onchange = () => { c.checked ? q.sel.add(c.dataset.nf) : q.sel.delete(c.dataset.nf); q.text = null; draw(); });
     const tx = $('#nf_text'); if (tx) tx.oninput = () => { q.text = tx.value; };
+    // خانات المهام تُحدّث البيانات دون إعادة الرسم حتى لا يضيع المؤشر أثناء الكتابة
+    document.querySelectorAll('[data-tk]').forEach(el => { const upd = () => { q.tasks[+el.dataset.tk][el.dataset.k] = el.value; ok.disabled = !chosen().length || missing(); }; el.oninput = upd; el.onchange = upd; });
+    const ld = $('#nf_leader'); if (ld) ld.oninput = () => { q.leader = ld.value; };
     document.querySelectorAll('[data-nfm]').forEach(b => b.onclick = () => { q.mode = b.dataset.nfm; draw(); }); $('#nfPdf').hidden = md() !== 'pdf'; };
   modal('إشعار لولي الأمر', '<div id="nfBody"></div><div id="nfPdf" class="f full" hidden><label for="nf_pdf">ملف PDF</label><input id="nf_pdf" type="file" accept="application/pdf,.pdf"><span class="hint">من الجوال أو الكمبيوتر حتى ١٠ ميجابايت، ويوقّع ولي الأمر أسفله.</span></div>', `<button class="btn pri" id="ok">إنشاء وإرسال</button><button class="btn" data-act="close">إلغاء</button>`, true);
   draw();
   $('#ok').onclick = async () => { const ch = chosen(), n = tp(); if (!ch.length || missing()) return; const who = n.form ? byPick('nf_by') : null; if (n.form && !who) return; $('#ok').disabled = true; const made = [], mode = md(); let att = null;
     if (mode === 'pdf') { const f = $('#nf_pdf').files[0]; if (!f || guessType(f) !== 'application/pdf') { toast('اختر ملف PDF', 'bad'); $('#ok').disabled = false; return; } att = await uploadFrom('nf_pdf'); if (!att) { $('#ok').disabled = false; return; } }
     const days = sid_ => sortBy(S.attendance, 'id').filter(d => d[sid_] === 'غياب بدون عذر').map(d => d.id);
-    ch.forEach(s => made.push({id:newId(), ...(n.form ? {form:n.form, byRole:who.role, byName:who.name, nid:s.nid || '', absDays:days(s.id).slice(-10), absTotal:days(s.id).length, relation:''} : {}), kind:n.t, student:s.name, studentId:s.id, grade:sClass(s), date:q.d.date || today(), parentName:s.guard || '', parentPhone:stuWa(s), body:ch.length === 1 && q.text ? q.text.trim() : body(s), attachments:[], createdAt:Date.now(), no:nextNo([...S.parents, ...made]), key:rnd(16), noSign:mode === 'text', ...(mode === 'text' ? {textOnly:true} : {}), ...(att ? {pdf:att, sigPos:'sheet'} : {})}));
+    const tasks = q.tasks.filter(r => r.subject && r.desc).map(r => ({subject:r.subject, type:r.type || 'واجب', desc:r.desc.trim(), date:r.date || '', teacher:(r.teacher || '').trim()}));
+    ch.forEach(s => made.push({id:newId(), ...(n.form ? {form:n.form, byRole:who.role, byName:who.name, nid:s.nid || '', relation:'', ...(n.form === 'absAsk' ? {absDays:days(s.id).slice(-10), absTotal:days(s.id).length} : {}), ...(n.tasks ? {tasks, leader:q.leader.trim()} : {})} : {}), kind:n.t, student:s.name, studentId:s.id, grade:sClass(s), date:q.d.date || today(), parentName:s.guard || '', parentPhone:stuWa(s), body:ch.length === 1 && q.text ? q.text.trim() : body(s), attachments:[], createdAt:Date.now(), no:nextNo([...S.parents, ...made]), key:rnd(16), noSign:mode === 'text', ...(mode === 'text' ? {textOnly:true} : {}), ...(att ? {pdf:att, sigPos:'sheet'} : {})}));
     try { await bulkPut('parents', made); } catch(e){ toast(errMsg(e), 'bad'); $('#ok').disabled = false; return; }
     if (n.id === 'lineLate') { const D = S.attendance.find(x => x.id === q.d.date) || {}, upd = {}; ch.forEach(s => { if (!D[s.id] || D[s.id] === 'حاضر') upd[s.id] = 'متأخر'; }); if (Object.keys(upd).length) await save2('attendance', q.d.date, upd); }
     sendQueue(n.t, made.map(p => ({id:p.id, sid:p.studentId, pid:p.id, name:p.student, sub:p.grade, phone:p.parentPhone, msg:parentMsg(p)})), 'par_' + made[0].id); };
@@ -4099,7 +4173,7 @@ function vParents(){
   return head('أولياء الأمور', 'إشعارات جاهزة: اختر النوع والفصل والطلاب، وتُرسل بالواتساب.', '<button class="btn" data-act="pgInvite">دعوة لمجتمع أولياء الأمور</button><button class="btn pri" data-act="addParent">إشعار جديد</button><button class="btn" data-act="bcast">إعلان عام (الخروج والدوام)</button><button class="btn" data-act="pdfNew" data-id="parents">PDF للتوقيع</button>') + loadingNote() +
     `<div class="tools"><div class="seg" role="group" aria-label="تصفية">${seg}</div>${classes.length > 1 ? `<select id="pCls" aria-label="الفصل" style="width:auto"><option value="">كل الفصول</option>${selOpts(classes, c)}</select>` : ''}</div>` +
     (list.length ? `<div class="tablewrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>الطالب</th><th>الإشعار</th><th>الحالة</th><th></th></tr></thead><tbody>${list.map(p => { const wa = waLink(p.parentPhone, parentMsg(p));
-      return `<tr><td><b>${esc(p.student)}</b><div style="font-size:12px;color:var(--muted)">${esc(p.grade || '')}</div></td><td>${esc(p.kind)}<div style="font-size:12px;color:var(--muted)">${esc(stamp(p.createdAt))}</div></td><td>${p.form && p.parentSig && !p.action ? '<span class="chip warn">بانتظار إجراء المدرسة</span>' : p.parentSig ? '<span class="chip ok">موقّع</span>' : p.noSign ? '<span class="chip info">للاطلاع</span>' : '<span class="chip warn">بانتظار التوقيع</span>'}</td><td class="acts"><button class="btn sm pri" data-act="viewParent" data-id="${p.id}">عرض</button>${wa ? `<a class="btn sm wa" href="${esc(wa)}" target="_blank" rel="noopener">واتساب</a>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
+      return `<tr><td><b>${esc(p.student)}</b><div style="font-size:12px;color:var(--muted)">${esc(p.grade || '')}</div></td><td>${esc(p.kind)}<div style="font-size:12px;color:var(--muted)">${esc(stamp(p.createdAt))}</div></td><td>${PFORM[p.form]?.act && p.parentSig && !p.action ? '<span class="chip warn">بانتظار إجراء المدرسة</span>' : p.parentSig ? '<span class="chip ok">موقّع</span>' : p.noSign ? '<span class="chip info">للاطلاع</span>' : '<span class="chip warn">بانتظار التوقيع</span>'}</td><td class="acts"><button class="btn sm pri" data-act="viewParent" data-id="${p.id}">عرض</button>${wa ? `<a class="btn sm wa" href="${esc(wa)}" target="_blank" rel="noopener">واتساب</a>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`
       : `<div class="empty">${S.parents.length ? 'لا توجد إشعارات في هذا التصنيف.' : 'لا توجد إشعارات بعد. اضغط «إشعار جديد».'}</div>`) + bcastPanel();
 }
 document.addEventListener('change', e => { if (e.target.id === 'pCls') { UI.pCls = e.target.value; render(true); } if (e.target.id === 'stuCls') { UI.stuCls = e.target.value; render(true); } });
@@ -4108,7 +4182,7 @@ async function showKey(){ try { const r = await api('/licence'); const wa = waLi
     const c = $('#kc'); if (c) c.onclick = () => copyText(r.key); } catch(e){ toast(errMsg(e), 'bad'); } }
 async function devicesForm(){ try { const r = await api('/devices');
     modal(`الأجهزة (${r.devices.length} من ${r.max})`, r.devices.length ? `<div class="list">${r.devices.map(d => `<div class="row"><div><div class="t">${esc(d.name || 'جهاز')}</div><div class="m">${d.id === r.current ? 'هذا الجهاز · ' : ''}آخر دخول: ${esc(stamp(d.at))}</div></div>${d.id === r.current ? '' : `<button class="btn sm danger" data-act="devDel" data-id="${esc(d.id)}">إخراج</button>`}</div>`).join('')}</div>` : '<div class="empty">لا توجد أجهزة مسجلة بعد. تُسجَّل عند تسجيل الدخول.</div>'); } catch(e){ toast(errMsg(e), 'bad'); } }
-Object.assign(ACT, {parAct:parActForm, sendLetter:sendLetterForm, devices:devicesForm, devDel:async id => { try { await api('/devices/' + id, {method:'DELETE'}); toast('خرج الجهاز'); devicesForm(); } catch(e){ toast(errMsg(e), 'bad'); } }, showKey, addParent:() => noticeForm(), stuParent:id => noticeForm(id), stuAbsAsk:id => { if (!stuStat(id).abs) return toast('لا يوجد غياب بدون عذر مسجّل لهذا الطالب', 'bad'); noticeForm(id, {type:'absAsk'}); }, exportStudents:exportStudentsForm, parentContacts:parentContactsForm});
+Object.assign(ACT, {parAct:parActForm, sendLetter:sendLetterForm, devices:devicesForm, devDel:async id => { try { await api('/devices/' + id, {method:'DELETE'}); toast('خرج الجهاز'); devicesForm(); } catch(e){ toast(errMsg(e), 'bad'); } }, showKey, addParent:() => noticeForm(), stuParent:id => noticeForm(id), stuAbsAsk:id => { if (!stuStat(id).abs) return toast('لا يوجد غياب بدون عذر مسجّل لهذا الطالب', 'bad'); noticeForm(id, {type:'absAsk'}); }, stuMad:id => noticeForm(id, {type:'madAsk'}), exportStudents:exportStudentsForm, parentContacts:parentContactsForm});
 
 /* ===================== إصدار المراقبة ونسخة المعلم الموقعة ===================== */
 const issue = () => S.ctrlissue.find(x => x.id === 'current');
