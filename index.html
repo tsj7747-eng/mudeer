@@ -218,6 +218,10 @@ table.tbl{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
 .paper .sigrow .ln{border-bottom:1px dotted #888;min-height:56px;display:flex;align-items:flex-end}
 .paper .opt{display:flex;gap:8px;align-items:flex-start}
 .paper .box{display:inline-block;width:15px;height:15px;border:1.5px solid #333;border-radius:2px;flex:none;margin-top:6px;text-align:center;line-height:12px;font-size:12px;font-weight:700;color:#0B6B55}
+.paper .fo{display:inline-flex;gap:5px;align-items:center;margin-inline-end:16px;white-space:nowrap}.paper .fo .box{margin-top:0}
+.paper .ft th{width:18%}
+.paper .dsh{font-size:12px}.paper .dsh th{width:auto}.paper .dsh td{height:30px}
+.paper .fstamp{text-align:center;font-weight:700;margin-top:14px}
 .paper .foot{margin-top:18px;border-top:1px solid #ddd;padding-top:8px;font-size:11.5px;color:#555}
 .paper .pend{color:#9A5700}
 .batch>.paper+.paper{break-before:page;margin-top:18px}
@@ -347,7 +351,7 @@ const MODE = T_ARG ? 'teacher' : hashArg('p') ? 'parent' : 'admin';
 document.documentElement.classList.toggle('portal', MODE !== 'admin');
 const KEY = T_ARG || hashArg('p');
 let token = store.get('mdr.token');
-const APP_VER = '4.12'; // ارفعه مع site/version.json في كل نشر
+const APP_VER = '4.13'; // ارفعه مع site/version.json في كل نشر
 const DEV = store.get('mdr.dev') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('mdr.dev', DEV);
 const devInfo = () => { const u = navigator.userAgent; return {device:DEV, deviceName:`${/iPhone|iPad/.test(u) ? 'آيفون' : /Android/.test(u) ? 'أندرويد' : 'كمبيوتر'} · ${/Edg/.test(u) ? 'Edge' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'متصفح'}`}; };
 const ERR = {
@@ -1849,7 +1853,6 @@ const REC = [
     people:['att','الحاضرون',['الاسم','العمل'],4], blocks:[['notes','ملاحظات',2]], sigs:['رئيس لجنة الكنترول','عضو اللجنة','مدير المدرسة']}
 ];
 /* محاضر الأعطال الطارئة وانصراف الطلاب مبكرًا (v4.12) */
-const F_COORD = ['مكتب التعليم','قائد مكتب التعليم','المشرف المختص','إدارة التعليم'];
 const FAULTS = [
   {id:'f_power', t:'محضر انقطاع التيار الكهربائي', ev:'انقطع التيار الكهربائي عن مبنى المدرسة', im:'فتوقفت أجهزة التكييف والإنارة والمراوح، وتعذّر استمرار اليوم الدراسي في بيئة مناسبة',
     pa:['شركة الكهرباء (933)','مقاول الصيانة','إدارة المباني بالتعليم'],
@@ -1864,7 +1867,7 @@ const FAULTS = [
     act:'أُبلغ مقاول الصيانة، ونُقل الطلاب إلى الفصول والمرافق المكيفة قدر الإمكان، ووُفرت مياه الشرب، وتابع الموجه الصحي الطلاب ذوي الحالات الصحية.',
     rec:'متابعة إصلاح الأجهزة المعطلة وجدولة صيانة وقائية قبل فصل الصيف، وتوفير بدائل تهوية مؤقتة.'},
   {id:'f_paint', t:'محضر أعمال الدهان والصيانة', sub:'الروائح والأبخرة وانصراف الطلاب مبكرًا', ev:'نُفذت أعمال دهان وصيانة داخل مبنى المدرسة نتجت عنها روائح وأبخرة نفاذة', im:'لا تتناسب مع بقاء الطلاب، وقد تسبب لهم ضيق التنفس أو الصداع أو الحساسية',
-    pa:['المقاول المنفذ','إدارة المباني بالتعليم','مكتب التعليم'],
+    pa:['المقاول المنفذ','إدارة المباني بالتعليم'],
     act:'أُوقف العمل في الأجزاء القريبة من الفصول، وفُتحت النوافذ والأبواب للتهوية، وأُبعد الطلاب عن مواقع الأعمال، وتابع الموجه الصحي الطلاب المصابين بالحساسية والربو.',
     rec:'تنسيق أعمال الدهان والصيانة لتكون بعد الدوام أو في الإجازات، وإلزام المقاول بالإشعار المسبق واستخدام مواد منخفضة الروائح.'},
   {id:'f_sewage', t:'محضر طفح الصرف الصحي أو تسرب المياه', ev:'حدث طفح في شبكة الصرف الصحي / تسرب للمياه داخل المبنى', im:'فانتشرت الروائح والمياه في الممرات ودورات المياه بما يهدد صحة الطلاب وسلامتهم من الانزلاق',
@@ -1880,11 +1883,11 @@ const FAULTS = [
     act:'أُخلي المبنى وفق خطة الإخلاء، وأُغلق مصدر الغاز وفُتحت النوافذ، ومُنع استخدام أي مصدر لهب أو مفاتيح كهربائية، وأُبلغ الدفاع المدني، وتُفقد الطلاب في نقطة التجمع.',
     rec:'عدم العودة للمبنى إلا بعد فحص الجهة المختصة، ومراجعة تمديدات الغاز في المقصف والمختبرات.'},
   {id:'f_weather', t:'محضر الأمطار والأحوال الجوية', sub:'تجمع المياه أو الغبار الكثيف وانصراف الطلاب مبكرًا', ev:'ساءت الأحوال الجوية (أمطار غزيرة وتجمع للمياه / غبار كثيف / رياح شديدة)', im:'بما يؤثر على سلامة الطلاب داخل المبنى وفي طريق عودتهم',
-    pa:['المركز الوطني للأرصاد','الدفاع المدني (998)','مكتب التعليم'],
-    act:'أُدخل الطلاب إلى الفصول وأُغلقت النوافذ، وأُبعدوا عن مواقع تجمع المياه والأسلاك الكهربائية، وتابع الموجه الصحي طلاب الربو والحساسية، ونُسق مع مكتب التعليم.',
+    pa:['المركز الوطني للأرصاد','الدفاع المدني (998)'],
+    act:'أُدخل الطلاب إلى الفصول وأُغلقت النوافذ، وأُبعدوا عن مواقع تجمع المياه والأسلاك الكهربائية، وتابع الموجه الصحي طلاب الربو والحساسية، وأُشعرت إدارة التعليم.',
     rec:'متابعة تنبيهات الأرصاد، وتصريف المياه وفحص الأسطح والمزاريب، ومراجعة سلامة المبنى بعد انتهاء الحالة.'},
   {id:'f_pest', t:'محضر رش المبيدات ومكافحة الحشرات', ev:'نُفذت أعمال رش مبيدات ومكافحة حشرات / قوارض داخل المبنى', im:'نتجت عنها روائح لا يصح معها بقاء الطلاب',
-    pa:['شركة المكافحة','البلدية (940)','مكتب التعليم'],
+    pa:['شركة المكافحة','البلدية (940)'],
     act:'أُخلي الموقع المرشوش وأُغلق، وفُتحت النوافذ للتهوية، وأُبعد الطلاب عنه، وحُفظت الأطعمة في المقصف.',
     rec:'جدولة أعمال المكافحة بعد الدوام أو في الإجازات، وتهوية المبنى قبل عودة الطلاب.'},
   {id:'f_build', t:'محضر خلل إنشائي في المبنى', sub:'تشققات أو سقوط أجزاء وانصراف الطلاب مبكرًا', ev:'ظهرت تشققات / سقطت أجزاء من السقف أو الجدران في المبنى', im:'مما يشكل خطرًا على سلامة الطلاب',
@@ -1892,21 +1895,86 @@ const FAULTS = [
     act:'أُخلي الموقع المتضرر وما جاوره وعُزل بشريط تحذيري، ونُقل الطلاب إلى مكان آمن، وصُوّر الموقع ورُفع البلاغ.',
     rec:'عدم استخدام الموقع حتى صدور تقرير فني بسلامته، ومتابعة الإصلاح مع إدارة المباني.'},
   {id:'f_other', t:'محضر عطل طارئ آخر', ev:'حدث عطل طارئ', im:'تعذّر معه استمرار اليوم الدراسي بصورة آمنة', other:true,
-    pa:['مقاول الصيانة','إدارة المباني بالتعليم','الدفاع المدني (998)','مكتب التعليم'],
+    pa:['مقاول الصيانة','إدارة المباني بالتعليم','الدفاع المدني (998)'],
     act:'أُبعد الطلاب عن موقع العطل، وأُبلغت الجهة المختصة، وبقي الطلاب تحت إشراف المعلمين حتى انصرافهم.',
     rec:'متابعة إصلاح العطل والتأكد من سلامة المبنى قبل استئناف الدراسة.'}
 ];
 const fEv = (f, d, v) => f.other ? `حدث عطل طارئ (${v(d.kind)})` : f.ev;
-FAULTS.forEach(f => REC.push({id:f.id, g:'الأعطال الطارئة وانصراف الطلاب مبكرًا', t:f.t, sub:f.sub || 'وانصراف الطلاب مبكرًا', fault:true,
-  info:[...(f.other ? [['kind','نوع العطل']] : []), ['date','التاريخ','date'], ['start','وقت حدوث العطل','time'], ['loc','موقع العطل في المبنى'], ['out','وقت انصراف الطلاب','time'], ['nst','عدد الطلاب المنصرفين'],
-    ['party','الجهة المبلَّغة','select',f.pa], ['ticket','رقم البلاغ'], ['coord','التنسيق مع','select',F_COORD]],
-  text:(d,v) => `في يوم ${v(dayName(d.date))} الموافق ${v(d.date && hij(d.date))} وفي تمام الساعة ${v(tm(d.start))} ${fEv(f, d, v)}${d.loc ? ' في ' + v(d.loc) : ''}، ${f.im}. وبعد الوقوف على الوضع وإبلاغ ${v(d.party)}${d.ticket ? ' ببلاغ رقم ' + v(d.ticket) : ''}، والتنسيق مع ${v(d.coord)}، تقرر انصراف الطلاب مبكرًا في تمام الساعة ${v(tm(d.out))} وعددهم ${v(d.nst)} طالبًا؛ حفاظًا على سلامتهم وصحتهم، مع تسليمهم لأولياء أمورهم وفق الإجراءات المعتمدة.`,
-  blocks:[['desc','وصف العطل وأثره على الطلاب',3],['action','الإجراءات المتخذة',4],['parents','إبلاغ أولياء الأمور وتسليم الطلاب',3],['recs','التوصيات والمتابعة',3]],
-  people:['att','الحاضرون (فريق الطوارئ)',['الاسم','العمل'],5], sigs:['منسق الأمن والسلامة','وكيل شؤون الطلاب','مدير المدرسة']}));
+const F_G = 'الأعطال الطارئة وانصراف الطلاب مبكرًا';
+const F_TYPES = [['f_power','انقطاع الكهرباء'],['f_water','انقطاع المياه'],['f_ac','عطل التكييف'],['f_sewage','عطل الصرف الصحي'],['f_gas','تسرّب غاز']];
+const F_IMP = ['على سلامة الطلاب','على الصحة العامة','على سير الدراسة'];
+const F_IMPDEF = {f_power:[0,2], f_water:[1,2], f_ac:[1,2], f_paint:[1], f_sewage:[0,1], f_fire:[0], f_gas:[0], f_weather:[0], f_pest:[1], f_build:[0], f_other:[2]};
+const F_NOTIFY = ['رسائل نصية','مجموعات أولياء الأمور','اتصال هاتفي','منصة مدرستي'];
+const F_SAFE = ['بقي الطلاب تحت إشراف المعلمين في أماكن آمنة حتى استلامهم.','لم يُسلَّم أي طالب إلا لولي أمره أو من يفوّضه رسميًا، أو للنقل المدرسي المعتمد.','تم التأكد من خلو الفصول ودورات المياه والمرافق من الطلاب.','تم فصل الأجهزة الكهربائية وتأمين المبنى قبل المغادرة.'];
+const F_MAKE = ['تُعوَّض وفق خطة','لا تتطلب تعويضًا'];
+const F_RES = ['اليوم التالي كالمعتاد','بعد إصلاح العطل وإشعار أولياء الأمور'];
+const F_PER = ['الأولى','الثانية','الثالثة','الرابعة','الخامسة','السادسة','السابعة'];
+const dutyOn = date => { const i = date ? new Date(date + 'T12:00').getDay() : -1; return i >= 0 && i < 5 ? (dutyOf(i, 'e').map(tName)[0] || '') : ''; };
+FAULTS.forEach(f => REC.push({id:f.id, g:F_G, t:f.t, sub:'محضر انصراف مبكر لظرف طارئ', fault:f, doc:faultDoc,
+  info:[...(f.other ? [['kind','نوع العطل']] : []), ['date','التاريخ','date'], ['start','وقت حدوث العطل','time'], ['loc','موقع العطل'],
+    ['party','البلاغ عن العطل (الجهة)','select',f.pa], ['ticket','رقم البلاغ ووقته'], ['fix','موعد الإصلاح المتوقع'], ['imp','تأثير العطل','multi',F_IMP],
+    ['dec','وقت صدور القرار','time'], ['out','وقت بدء الانصراف','time'], ['lastp','آخر حصة نُفّذت','select',F_PER],
+    ['nst','الطلاب الحاضرون (عدد)'], ['npar','انصرفوا مع أولياء الأمور (عدد)'], ['nbus','انصرفوا بالنقل المدرسي (عدد)'],
+    ['notify','إبلاغ أولياء الأمور','multi',F_NOTIFY], ['lastout','وقت خروج آخر طالب','time'], ['lastby','المسؤول عن آخر طالب','staff'],
+    ['adm','وقت إشعار إدارة التعليم (للعلم)','time'], ['admto','المُشعَر في إدارة التعليم'],
+    ['safe','ضمانات السلامة','multi',F_SAFE], ['make','الحصص الفائتة','select',F_MAKE], ['res','استئناف الدراسة','select',F_RES],
+    ['cls','كشف تسليم الطلاب: اختر الفصول (يُطبع كشف لكل فصل بأسماء طلابه)','multi',() => classList()]],
+  def:{imp:(F_IMPDEF[f.id] || [2]).map(i => F_IMP[i]), notify:F_NOTIFY.slice(0, 2), safe:[...F_SAFE], make:F_MAKE[0], res:F_RES[1]},
+  blocks:[['desc','وصف العطل',3],['action','الإجراءات المتخذة قبل قرار الانصراف',3],['notes','ملاحظات',2]],
+  sigs:['مدير المدرسة','وكيل المدرسة','الموجه الطلابي','المعلم المناوب']}));
+function faultDoc(tpl, d, no, rec){
+  const f = tpl.fault, signs = rec ? recSigsOf(rec.id) : [], bySig = Object.fromEntries(signs.map(x => [x.name, x]));
+  const v = (x, n) => x ? esc(x) : dots(n || 24), t = k => v(tm(d[k]));
+  const has = (k, o) => [].concat(d[k] || []).includes(o);
+  const box = (on, txt) => `<span class="fo"><span class="box">${on ? '✓' : ''}</span>${esc(txt)}</span>`;
+  const hd = d.date ? hij(d.date) : '', day = d.date ? dayName(d.date) : '';
+  const isT = F_TYPES.some(x => x[0] === f.id), other = isT ? '' : (f.other ? d.kind : f.t.replace(/^محضر /, ''));
+  const r2 = (a, b, c, e) => `<tr><th>${a}</th><td>${b}</td><th>${c}</th><td>${e}</td></tr>`, r1 = (a, b) => `<tr><th>${a}</th><td colspan="3">${b}</td></tr>`;
+  const para = x => x ? `<span style="white-space:pre-wrap">${esc(x)}</span>` : dots(60);
+  const sigName = r => d.sigNames?.[r] || roleName(r, d);
+  const com = [['مدير المدرسة','رئيسًا'],['وكيل المدرسة','عضوًا'],['الموجه الطلابي','عضوًا'],['المعلم المناوب','عضوًا']];
+  const adm = esc(set().region || 'إدارة التعليم');
+  const main = `<div class="paper">${docHead('محضر انصراف مبكر لجميع طلاب المدرسة لظرف طارئ', f.t.replace(/^محضر /, ''), no || '', hd)}
+    <p>إنه في يوم ${v(day, 12)} الموافق ${v(hd, 16)}، وفي تمام الساعة ${t('start')}، تعرّضت المدرسة لعطل طارئ موضّح أدناه، ونظرًا لتأثيره على سلامة الطلاب وانتظام العملية التعليمية، وبعد إبلاغ الجهات المختصة، قرّر مدير المدرسة بصلاحيته في الحالات الطارئة صرف الطلاب قبل نهاية الدوام الرسمي، مع إشعار ${adm} للعلم، وحُرّر هذا المحضر إثباتًا لذلك.</p>
+    <h4>أولًا: بيانات العطل</h4><table class="ft">
+    ${r1('نوع العطل', F_TYPES.map(([id, l]) => box(id === f.id, l)).join('') + box(!isT, 'أخرى:') + ' ' + v(other, 14))}
+    ${r2('وقت حدوث العطل', t('start'), 'موقع العطل', v(d.loc))}
+    ${r1('وصف العطل', para(d.desc))}</table>
+    <h4>ثانيًا: الإجراءات المتخذة قبل قرار الانصراف</h4><table class="ft">
+    ${r1('البلاغ عن العطل', f.pa.map(x => box(d.party === x, x)).join(''))}
+    ${r2('رقم البلاغ ووقته', v(d.ticket), 'موعد الإصلاح المتوقع', v(d.fix))}
+    ${r1('تأثير العطل', F_IMP.map(x => box(has('imp', x), x)).join(''))}
+    ${r1('الإجراءات المتخذة', para(d.action))}
+    ${r1('صاحب القرار', `مدير المدرسة: <b>${v(principal())}</b> — صلاحية مباشرة في الحالة الطارئة (يوم واحد)`)}
+    ${r2('إشعار إدارة التعليم', 'الساعة ' + t('adm'), 'المُشعَر', v(d.admto))}</table>
+    <h4>ثالثًا: تنفيذ الانصراف</h4><table class="ft">
+    ${r2('وقت صدور القرار', t('dec'), 'وقت بدء الانصراف', t('out'))}
+    ${r2('آخر حصة نُفّذت', v(d.lastp), 'الطلاب الحاضرون', v(d.nst))}
+    ${r2('مع أولياء الأمور (عدد)', v(d.npar), 'بالنقل المدرسي (عدد)', v(d.nbus))}
+    ${r1('إبلاغ أولياء الأمور', F_NOTIFY.map(x => box(has('notify', x), x)).join(''))}
+    ${r2('وقت خروج آخر طالب', t('lastout'), 'المسؤول عن آخر طالب', v(d.lastby))}</table>
+    <h4>رابعًا: ضمانات السلامة</h4>${F_SAFE.map(x => `<div class="opt"><span class="box">${has('safe', x) ? '✓' : ''}</span><span>${esc(x)}</span></div>`).join('')}
+    <h4>خامسًا: ما يترتب على الانصراف</h4><table class="ft">
+    ${r1('الحصص الفائتة', F_MAKE.map(x => box(d.make === x, x)).join(''))}
+    ${r1('استئناف الدراسة', F_RES.map(x => box(d.res === x, x)).join(''))}
+    ${r1('ملاحظات', para(d.notes))}</table>
+    <h4>سادسًا: لجنة المحضر</h4><table><tr><th style="width:6%">م</th><th style="width:auto">الاسم</th><th style="width:30%">الصفة</th><th style="width:26%">التوقيع</th></tr>
+    ${com.map(([r, w], i) => { const n = sigName(r), x = bySig[n]; return `<tr><td>${i + 1}</td><td>${esc(n || '')}</td><td>${esc(r)} — ${w}</td><td>${x ? `<img src="${esc(x.img)}" alt="توقيع" style="height:26px">` : ''}</td></tr>`; }).join('')}</table>
+    <div class="fstamp">الختم</div>${signs.length ? `<div class="foot">موقّع إلكترونيًا عبر منصة المدير — ${esc(school())}.</div>` : ''}</div>`;
+  const cls = [].concat(d.cls || []);
+  const sheet = c => { const st = c ? sortBy(S.students.filter(s => clsOf(s) === c), 'name') : [];
+    const rows = st.length ? st.map(s => [s.name, sClass(s)]) : Array(15).fill(['', c || '']);
+    return `<div class="paper">${docHead('كشف تسليم الطلاب لأولياء الأمور — انصراف مبكر لظرف طارئ', '', no || '', hd)}
+    <p>اليوم: ${v(day, 12)}&nbsp;&nbsp; التاريخ: ${v(hd, 16)}&nbsp;&nbsp; الفصل: ${v(c, 14)}&nbsp;&nbsp; المعلم المشرف: ${dots(24)}</p>
+    <table class="dsh"><tr><th>م</th><th>اسم الطالب</th><th>الصف</th><th>اسم المستلم</th><th>صلة القرابة</th><th>وقت الاستلام</th><th>طريقة الانصراف</th><th>توقيع المستلم</th></tr>
+    ${rows.map(([n, g], i) => `<tr><td>${i + 1}</td><td>${esc(n)}</td><td>${esc(g)}</td><td></td><td></td><td></td><td></td><td></td></tr>`).join('')}</table>
+    <p style="font-size:12px">يُعبّأ كشف لكل فصل، ويُرفق بالمحضر بعد توقيع المعلم المشرف.</p></div>`; };
+  return `<div class="batch">${main}${(cls.length ? cls : ['']).map(sheet).join('')}</div>`;
+}
 const recTpl = id => REC.find(r => r.id === id);
 const recTitle = (tpl, d) => tpl.title ? tpl.title(d || {}) : tpl.t;
 function recDoc(tpl, d, no, rec){
-  d = d || {};
+  d = d || {}; if (tpl.doc) return tpl.doc(tpl, d, no, rec);
   const signs = rec ? recSigsOf(rec.id) : []; const bySig = Object.fromEntries(signs.map(x => [x.name, x])); const pSig = rec ? S.parents.find(p => p.recordId === rec.id)?.parentSig : null;
   const sigPic = (x, h) => x ? `<img src="${esc(x.img)}" alt="توقيع" style="height:${h}px">` : '';
   const v = x => x ? esc(x) : dots(24);
@@ -3530,7 +3598,7 @@ function clinicForm(){ if (!S.students.length) return toast('أضف الطلاب
 
 /* ===================== التقرير الشهري ===================== */
 function monthRepForm(){ const m = today().slice(0, 7);
-  modal('التقرير الشهري', `<div class="f full"><label for="mr_m">الشهر</label><input id="mr_m" type="month" value="${m}"></div><p class="sub">ورقة واحدة للمكتب أو لملف المدرسة: المعلمون والطلاب والسلوك والخطة والعيادة وحصص الانتظار في الشهر المختار.</p>`,
+  modal('التقرير الشهري', `<div class="f full"><label for="mr_m">الشهر</label><input id="mr_m" type="month" value="${m}"></div><p class="sub">ورقة واحدة لإدارة التعليم أو لملف المدرسة: المعلمون والطلاب والسلوك والخطة والعيادة وحصص الانتظار في الشهر المختار.</p>`,
     `<button class="btn pri" id="mr_p">طباعة / PDF</button><button class="btn" id="mr_d">تنزيل</button><button class="btn" data-act="close">إلغاء</button>`);
   $('#mr_p').onclick = () => printDoc(monthDoc(fval('mr_m') || m)); $('#mr_d').onclick = () => saveHtml('التقرير الشهري ' + (fval('mr_m') || m), monthDoc(fval('mr_m') || m)); }
 function monthDoc(m){ const inM = d => (d || '').startsWith(m), days = S.attendance.filter(d => inM(d.id));
@@ -4343,7 +4411,7 @@ function ctrlCopiesQueue(){ const list = sortBy(S.teachers.filter(t => S.ctrlsig
 const REC_STAFF = ['by','observer','from','to'];
 function staffNames(){ const s = set(); return [...new Set([principal(), s.deputy, s.controlHead, s.counselor, s.health, s.safety, ...sortBy(S.teachers,'name').map(t => t.name)].filter(Boolean))]; }
 const staffOpts = cur => { const n = staffNames(); return `<option value="">—</option>${(cur && !n.includes(cur) ? [cur, ...n] : n).map(x => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('')}`; };
-const roleName = (r, d) => ({'مدير المدرسة':principal(), 'رئيس الاجتماع':d.chair || principal(), 'وكيل شؤون الطلاب':set().deputy, 'وكيل المدرسة':set().deputy, 'رئيس لجنة الكنترول':set().controlHead, 'المرشد الطلابي':set().counselor, 'الموجه الصحي':set().health, 'منسق الأمن والسلامة':set().safety, 'ولي الأمر':d.parent, 'الطالب':d.student, 'المستلم':d.receiver || d.to, 'المسلِّم':d.from, 'الملاحظ':d.observer, 'من قام بالضبط':d.by}[r] || '');
+const roleName = (r, d) => ({'مدير المدرسة':principal(), 'رئيس الاجتماع':d.chair || principal(), 'وكيل شؤون الطلاب':set().deputy, 'وكيل المدرسة':set().deputy, 'رئيس لجنة الكنترول':set().controlHead, 'المرشد الطلابي':set().counselor, 'الموجه الطلابي':set().counselor, 'المعلم المناوب':dutyOn(d.date), 'الموجه الصحي':set().health, 'منسق الأمن والسلامة':set().safety, 'ولي الأمر':d.parent, 'الطالب':d.student, 'المستلم':d.receiver || d.to, 'المسلِّم':d.from, 'الملاحظ':d.observer, 'من قام بالضبط':d.by}[r] || '');
 const ROLE_FIXED = ['مدير المدرسة','رئيس الاجتماع','ولي الأمر','الطالب','المستلم','المسلِّم','الملاحظ','من قام بالضبط'];
 const MEET = {
   'اجتماع المعلمين':{a:['متابعة سير العملية التعليمية وخطة الدروس','نتائج الزيارات الصفية ومستوى التحصيل','الانضباط المدرسي والمناوبة والانتظار','ما يستجد من أعمال'], r:['الالتزام بخطة توزيع المنهج - جميع المعلمين - طوال الفصل','تفعيل الخطط العلاجية للطلاب المتأخرين دراسيًا - معلمو المواد - خلال أسبوعين','الالتزام بجدول المناوبة والانتظار - جميع المعلمين - فورًا']},
@@ -4371,9 +4439,8 @@ const REC_AUTO = {
 };
 FAULTS.forEach(f => { REC_AUTO[f.id] = d => ({
   desc:`${f.other ? 'حدث عطل طارئ' + (d.kind ? ' (' + d.kind + ')' : '') : f.ev}${d.loc ? ' في ' + d.loc : ''}${d.start ? ' في تمام الساعة ' + tm(d.start) : ''}، ${f.im}.`,
-  action:`${f.act}${d.party ? ' وأُبلغ ' + d.party + (d.ticket ? ' ببلاغ رقم ' + d.ticket : '') + '.' : ''}${d.coord ? ' ونُسق مع ' + d.coord + ' بشأن انصراف الطلاب.' : ''}`,
-  parents:`أُبلغ أولياء الأمور برسالة نصية وفي مجموعات الفصول بسبب الانصراف وموعده${d.out ? ' (الساعة ' + tm(d.out) + ')' : ''}، وسُلّم الطلاب لأولياء أمورهم أو من يفوّضونه، وركب طلاب النقل الحافلات تحت إشراف المناوبين، وبقي من تأخر استلامه تحت إشراف المعلم المناوب حتى استلامه.`,
-  recs:f.rec}); });
+  action:`${f.act}${d.party ? ' وأُبلغ ' + d.party + (d.ticket ? ' ببلاغ رقم ' + d.ticket : '') + '.' : ''}`,
+  notes:f.rec}); });
 const recSigsOf = id => S.recsigns.filter(x => x.recordId === id);
 function recPlain(r){ const tpl = recTpl(r.tpl), d = r.data || {}; if (!tpl) return r.title;
   if (tpl.text) return tpl.text(d, x => x || '…');
@@ -4382,11 +4449,12 @@ function recForm(tplId, recId, preset){
   const rec = recId ? S.records.find(x => x.id === recId) : null;
   const tpl = recTpl(rec ? rec.tpl : tplId); if (!tpl) return;
   if (rec && recSigsOf(rec.id).length) return toast('وُقّع هذا المحضر، فلا يمكن تعديله', 'bad');
-  const d = rec ? {...rec.data} : {date:today(), chair:principal(), ...(preset?.data || {})};
+  const d = rec ? {...rec.data} : {date:today(), chair:principal(), ...(tpl.def ? JSON.parse(JSON.stringify(tpl.def)) : {}), ...(preset?.data || {})};
   let pickedId = rec?.studentId || preset?.sid || '';
   const hasStu = tpl.info.some(f => f[0] === 'student'), hasEx = ['cheat','envelope'].includes(tpl.id) && S.exams.length;
-  const fld = ([k,l,type,opt]) => type === 'select' ? `<div class="f"><label for="rf_${k}">${esc(l)}</label><select id="rf_${k}"><option value="">—</option>${selOpts(opt, d[k])}</select></div>`
-    : REC_STAFF.includes(k) || k === 'chair' ? `<div class="f"><label for="rf_${k}">${esc(l)}</label><select id="rf_${k}">${staffOpts(d[k])}</select></div>`
+  const fld = ([k,l,type,opt]) => type === 'multi' ? (o => `<div class="f full"><span class="lb">${esc(l)}</span>${o.length ? `<div class="pick">${o.map(x => `<label class="check"><input type="checkbox" data-m="${k}" value="${esc(x)}" ${[].concat(d[k] || []).includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</div>` : '<span class="hint">لا توجد بيانات بعد</span>'}</div>`)(typeof opt === 'function' ? opt() : opt)
+    : type === 'select' ? `<div class="f"><label for="rf_${k}">${esc(l)}</label><select id="rf_${k}"><option value="">—</option>${selOpts(opt, d[k])}</select></div>`
+    : REC_STAFF.includes(k) || k === 'chair' || type === 'staff' ? `<div class="f"><label for="rf_${k}">${esc(l)}</label><select id="rf_${k}">${staffOpts(d[k])}</select></div>`
     : `<div class="f"><label for="rf_${k}">${esc(l)}</label><input id="rf_${k}" ${type === 'date' || type === 'time' ? `type="${type}"` : ''} value="${esc(d[k] || (opt === 'principal' ? principal() : ''))}"></div>`;
   const area = (k, l, hint, n) => `<div class="f full"><label for="rf_${k}">${esc(l)}</label><textarea id="rf_${k}" data-auto="${d[k] ? 0 : 1}" style="min-height:${Math.max(80, (n || 3) * 26)}px">${esc(d[k] || '')}</textarea>${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
   const stuPick = hasStu && S.students.length ? `<div class="f full"><label for="rf_pick">اختر الطالب، وتتعبأ بياناته وولي أمره تلقائيًا</label><input id="rf_pick" list="rf_stl" placeholder="اكتب أول الاسم ثم اختر" autocomplete="off"><datalist id="rf_stl">${sortBy(S.students,'name').map(s => `<option value="${esc(s.name)} — ${esc(sClass(s))}"></option>`).join('')}</datalist></div>` : '';
@@ -4404,7 +4472,7 @@ function recForm(tplId, recId, preset){
     ${rolePick}</div>`,
     `<button class="btn pri" id="ok">حفظ ومعاينة</button><button class="btn" id="pv">طباعة دون حفظ</button><button class="btn" data-act="close">إلغاء</button>`, true);
   const dlg = $('#modalRoot .dlg');
-  const read = () => { const o = {...(rec?.data || {}), ...(preset?.data || {})}; tpl.info.forEach(([k]) => o[k] = fval('rf_' + k)); [tpl.people?.[0], tpl.table?.[0], ...(tpl.blocks || []).map(b => b[0])].filter(Boolean).forEach(k => o[k] = fval('rf_' + k));
+  const read = () => { const o = {...(rec?.data || {}), ...(preset?.data || {})}; tpl.info.forEach(([k,,type]) => o[k] = type === 'multi' ? [...dlg.querySelectorAll(`[data-m="${k}"]:checked`)].map(x => x.value) : fval('rf_' + k)); [tpl.people?.[0], tpl.table?.[0], ...(tpl.blocks || []).map(b => b[0])].filter(Boolean).forEach(k => o[k] = fval('rf_' + k));
     const s = student(pickedId); if (s && !o.parent) o.parent = s.guard || ''; o.sigNames = {}; roles.forEach((r,i) => { const v = fval('rs_' + i); if (v) o.sigNames[r] = v; });
     o.attIds = [...dlg.querySelectorAll('[data-tid]:checked')].map(x => x.dataset.tid); return o; };
   const refill = () => { const f = REC_AUTO[tpl.id]; if (!f) return; Object.entries(f(read())).forEach(([k,v]) => { const el = document.getElementById('rf_' + k); if (el && el.dataset.auto === '1') el.value = v; }); };
