@@ -347,7 +347,7 @@ const MODE = T_ARG ? 'teacher' : hashArg('p') ? 'parent' : 'admin';
 document.documentElement.classList.toggle('portal', MODE !== 'admin');
 const KEY = T_ARG || hashArg('p');
 let token = store.get('mdr.token');
-const APP_VER = '4.11'; // ارفعه مع site/version.json في كل نشر
+const APP_VER = '4.12'; // ارفعه مع site/version.json في كل نشر
 const DEV = store.get('mdr.dev') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('mdr.dev', DEV);
 const devInfo = () => { const u = navigator.userAgent; return {device:DEV, deviceName:`${/iPhone|iPad/.test(u) ? 'آيفون' : /Android/.test(u) ? 'أندرويد' : 'كمبيوتر'} · ${/Edg/.test(u) ? 'Edge' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'متصفح'}`}; };
 const ERR = {
@@ -789,6 +789,8 @@ function vDash(){
     ...S.plan.filter(p => p.src === 'teacher' && p.status === 'proposed').map(p => ({t:'مبادرة: ' + p.name, m:'من المعلم: ' + (p.owner || ''), c:['warn','اعتماد المدير'], act:'tInitDecide', id:p.id})),
     ...parPend.slice(0,6).map(p => ({t:`${p.kind} — ${p.student}`, m:`ولي الأمر: ${p.parentName||'—'}`, c:['warn','توقيع ولي الأمر'], act:'viewParent', id:p.id}))
   ].slice(0,10);
+  if (isAdmin() && new Date().getHours() >= 10) { const dt = dutyTomorrow(), n = Object.keys(dt.by).filter(teacher).length;
+    if (n && !dutyRemDone(dt.date)) actions.unshift({t:'تذكير مناوبي الغد', m:`${n} معلمين عليهم المناوبة والإشراف ${dayName(dt.date)} ${hij(dt.date)} · رسالة جاهزة لكل معلم`, c:['info','تذكير'], act:'dutyRemind', id:''}); }
   const setupNeeded = !set().phone || !S.teachers.length;
   return head('لوحة المتابعة', `${dayName(today)} ${hij(today)}`, (isAdmin() ? `<button class="btn pri" data-act="recAbs">تسجيل غياب أو تأخر</button><button class="btn" data-act="issue">إصدار مساءلة</button>` : '') + '<button class="btn" data-act="monthRep">التقرير الشهري</button>') + loadingNote() +
   `<div class="kpis">
@@ -954,11 +956,12 @@ function teacherForm(id){
     <div class="f"><label for="t_mail">البريد الإلكتروني</label><input id="t_mail" type="email" dir="ltr" placeholder="name@moe.gov.sa" value="${esc(t.email)}"></div>
     <div class="f"><label for="t_nid">السجل المدني</label><input id="t_nid" dir="ltr" inputmode="numeric" value="${esc(t.nid)}"></div>
     <div class="f"><label for="t_role">دوره في الكنترول</label><select id="t_role">${CTRL_ROLES.map(r => `<option value="${r}" ${r === (t.ctrlRole || '') ? 'selected' : ''}>${r || '— يشارك في التصحيح —'}</option>`).join('')}</select><span class="hint">«كنترول» و«ملاحظ» لا يدخلان في توزيع التصحيح التلقائي.</span></div>
+    <div class="f full"><label class="check"><input type="checkbox" id="t_nosub" ${noSubT({...t, name:t.name || ''}) ? 'checked' : ''}> لا يُكلَّف بحصص الانتظار (المدير والوكيل)</label></div>
     ${id ? `<div class="f full"><label class="check"><input type="checkbox" id="t_rekey"> إلغاء رابط المعلم الحالي وإنشاء رابط جديد</label></div>` : ''}</div>`,
     `<button class="btn pri" id="ok">حفظ</button><button class="btn" data-act="close">إلغاء</button>`);
   $('#ok').onclick = async () => {
     const name = fval('t_name'); if (!name) return toast('اكتب اسم المعلم', 'bad'); if (fval('t_mail') && !okMail(fval('t_mail'))) return toast('البريد الإلكتروني غير صحيح', 'bad');
-    const data = {...t, name, specialty:fval('t_spec'), phone:fval('t_phone'), email:fval('t_mail'), nid:fval('t_nid'), ctrlRole:fval('t_role')}; delete data.id;
+    const data = {...t, name, specialty:fval('t_spec'), phone:fval('t_phone'), email:fval('t_mail'), nid:fval('t_nid'), ctrlRole:fval('t_role'), noSub:!!document.getElementById('t_nosub')?.checked}; delete data.id;
     if (!data.key || document.getElementById('t_rekey')?.checked) data.key = rnd(16);
     if (!id) data.createdAt = Date.now();
     if (await put('teachers/' + (id || newId('teachers')), data)) { closeModal(); toast('تم حفظ بيانات المعلم'); }
@@ -1552,7 +1555,7 @@ function vDuty(){
   const date = UI.schDate || today(), day = UI.schDay ?? wdOf(date), L = S.dutylog.find(x => x.id === date) || {}, all = DUTY.flatMap(([k]) => dutyOf(day, k).map(t => k + '_' + t)), done = all.filter(k => L[k]?.s).length;
   const slot = ([k,l]) => { const ts = dutyOf(day, k); return `<h3 style="font-size:15px;margin-top:14px">${l}</h3>${ts.length ? `<div class="tablewrap"><table class="tbl" style="min-width:560px"><thead><tr><th>المعلم</th><th>الرصد</th><th>الإجراء</th></tr></thead><tbody>${ts.map(t => { const m = L[k + '_' + t]?.s; return `<tr><td>${esc(tName(t))}</td><td><div class="seg">${DMARK.map(([s,sym]) => `<button data-act="dmark" data-id="${k}|${t}" data-v="${s}" aria-pressed="${m === s}" title="${s}">${sym} ${s}</button>`).join('')}</div></td><td>${markAct(`duty|${date}|${k}|${t}`, m === 'متأخر' || m === 'لم يحضر', 'dutyN', k + '|' + t)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لم يُحدَّد مناوبون لهذا اليوم.</div>'}`; };
   const stats = sortBy(S.teachers, 'name').map(t => ({t, s:dutyStat(t.id)})).filter(x => x.s.n);
-  return head('متابعة المناوبة', 'رصد المناوبين في الصباح والفسحة وأثناء الخروج، ومساءلة من تأخر أو لم يحضر.', (isAdmin() ? '<button class="btn pri" data-act="dutyPlan">توزيع المناوبين</button>' : '') + '<button class="btn" data-act="dutySheet" data-id="day">طباعة اليوم</button><button class="btn" data-act="dutySheet" data-id="week">جدول الأسبوع</button>') + loadingNote() +
+  return head('متابعة المناوبة', 'رصد المناوبين في الصباح والفسحة وأثناء الخروج، ومساءلة من تأخر أو لم يحضر.', (isAdmin() ? '<button class="btn pri" data-act="dutyPlan">توزيع المناوبين</button><button class="btn" data-act="dutyRemind">تذكير مناوبي الغد</button>' : '') + '<button class="btn" data-act="dutySheet" data-id="day">طباعة اليوم</button><button class="btn" data-act="dutySheet" data-id="week">جدول الأسبوع</button>') + loadingNote() +
     `<section class="panel"><div class="fg"><div class="f"><label for="schDate">التاريخ</label><input type="date" id="schDate" value="${esc(date)}"><span class="hint">${esc(hij(date))}</span></div>
       <div class="f"><label for="schDay">اليوم الدراسي</label><select id="schDay">${DAYS5.map((n,i) => `<option value="${i}" ${i === day ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
       <div class="tools"><span class="chip info">رُصد ${done} من ${all.length}</span>${isAdmin() && all.length ? '<button class="btn sm" data-act="dutyAll">الجميع حاضر</button>' : ''}</div>${DUTY.map(slot).join('')}</section>
@@ -1561,6 +1564,18 @@ function vDuty(){
 function dmark(id, v){ const date = UI.schDate || today(), [k, t] = id.split('|'), key = k + '_' + t, cur = (S.dutylog.find(x => x.id === date) || {})[key]; save2('dutylog', date, {[key]: cur?.s === v ? null : {s:v, t, k}}); }
 function dutyAll(){ const date = UI.schDate || today(), day = UI.schDay ?? wdOf(date), L = S.dutylog.find(x => x.id === date) || {}, upd = {}; DUTY.forEach(([k]) => dutyOf(day, k).forEach(t => { if (!L[k + '_' + t]?.s) upd[k + '_' + t] = {s:'حاضر', t, k}; })); if (Object.keys(upd).length) save2('dutylog', date, upd).then(ok => ok && toast('رُصدت المناوبة')); }
 function dutyN(id){ const date = UI.schDate || today(), [k, t] = id.split('|'); issueForm(t, {type:'الإخلال بالمناوبة', date, period:DUTY.find(x => x[0] === k)[1], minutes:'', lessonKey:`duty|${date}|${k}|${t}`}); }
+// تذكير مناوبي يوم الدراسة التالي: رسالة جاهزة لكل معلم تُرسل بنقرة، أو رسالة واحدة لمجموعة المعلمين
+function nextSchoolDay(iso){ const x = parseD(iso); do x.setDate(x.getDate() + 1); while (x.getDay() > 4); return isoDay(x); }
+function dutyTomorrow(){ const date = nextSchoolDay(today()), day = wdOf(date), by = {};
+  DUTY.forEach(([k, l]) => dutyOf(day, k).forEach(t => (by[t] ||= []).push(l))); return {date, by}; }
+function dutyRemind(){ const {date, by} = dutyTomorrow(), ids = Object.keys(by).filter(teacher);
+  if (!ids.length) return toast(`لا يوجد مناوبون في جدول يوم ${DAYS5[wdOf(date)]}. وزّعهم من «توزيع المناوبين».`, 'bad');
+  const when = `${dayName(date)} ${hij(date)}`;
+  sendQueue(`تذكير المناوبة — ${when}`, ids.map(i => { const t = teacher(i); return {id:t.id, name:t.name, sub:by[i].join('، '), phone:t.phone,
+    msg:`المكرم الأستاذ/ ${t.name}\nالسلام عليكم ورحمة الله وبركاته\nنذكّركم بأن لديكم غدًا ${when}:\n${by[i].map(x => '• ' + x).join('\n')}\nشاكرين حرصكم وتعاونكم.\n${principal()} — ${school()}`}; }),
+    'dutyrem_' + date, '', {msg:`السلام عليكم ورحمة الله وبركاته\nتذكير بالمناوبة والإشراف غدًا ${when}:\n\n${DUTY.map(([k, l]) => { const ts = dutyOf(wdOf(date), k).filter(teacher); return ts.length ? `${l}:\n${ts.map(t => '• ' + tName(t)).join('\n')}` : ''; }).filter(Boolean).join('\n\n')}\n\nشاكرين تعاونكم.\n${principal()} — ${school()}`,
+    hint:'أرسل هذه الرسالة مرة واحدة في مجموعة المعلمين في واتساب، أو أرسل لكل معلم رسالته الخاصة من القائمة.'}); }
+const dutyRemDone = date => { const L = S.sendlog.find(x => x.id === 'dutyrem_' + date) || {}; return Object.keys(L).some(k => k !== 'id' && L[k]); };
 function dutyPlan(){ if (!S.teachers.length) return toast('أضف المعلمين أولًا', 'bad'); const ts = sortBy(S.teachers, 'name');
   modal('توزيع المناوبين', `<div class="f"><label for="dp_d">اليوم</label><select id="dp_d">${DAYS5.map((n,i) => `<option value="${i}" ${i === (UI.schDay ?? wdOf(UI.schDate || today())) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     ${DUTY.map(([k,l]) => `<h3 style="font-size:15px;margin:12px 0 6px">${l}</h3><div class="pick">${ts.map(t => `<label class="check"><input type="checkbox" data-dp="${k}|${t.id}"> ${esc(t.name)}</label>`).join('')}</div>`).join('')}`,
@@ -1833,6 +1848,61 @@ const REC = [
     info:[['subject','المادة'], ['grade','الصف'], ['date','التاريخ','date'], ['time','الوقت','time'], ['count','عدد المظاريف'], ['state','حالة المظاريف','select',['سليمة ومختومة','بها ملاحظة']]],
     people:['att','الحاضرون',['الاسم','العمل'],4], blocks:[['notes','ملاحظات',2]], sigs:['رئيس لجنة الكنترول','عضو اللجنة','مدير المدرسة']}
 ];
+/* محاضر الأعطال الطارئة وانصراف الطلاب مبكرًا (v4.12) */
+const F_COORD = ['مكتب التعليم','قائد مكتب التعليم','المشرف المختص','إدارة التعليم'];
+const FAULTS = [
+  {id:'f_power', t:'محضر انقطاع التيار الكهربائي', ev:'انقطع التيار الكهربائي عن مبنى المدرسة', im:'فتوقفت أجهزة التكييف والإنارة والمراوح، وتعذّر استمرار اليوم الدراسي في بيئة مناسبة',
+    pa:['شركة الكهرباء (933)','مقاول الصيانة','إدارة المباني بالتعليم'],
+    act:'أُبلغت شركة الكهرباء ومقاول الصيانة، وفُصلت الأجهزة الكهربائية تحسبًا لعودة التيار، وجُمع الطلاب في أماكن جيدة التهوية والإضاءة تحت إشراف المعلمين، وتُفقدت دورات المياه والممرات المظلمة.',
+    rec:'متابعة البلاغ حتى عودة التيار وفحص اللوحات الكهربائية، والتأكد من سلامة الأجهزة قبل استئناف الدراسة، وتعويض الطلاب ما فاتهم من دروس.'},
+  {id:'f_water', t:'محضر انقطاع المياه', ev:'انقطعت المياه عن المدرسة (دورات المياه والمغاسل ومشارب الطلاب)', im:'فتعذّر توفير الحد الأدنى من متطلبات النظافة والصحة العامة للطلاب',
+    pa:['شركة المياه الوطنية (939)','مقاول الصيانة','إدارة المباني بالتعليم','مورّد صهاريج المياه'],
+    act:'تُحقق من الخزانات والمضخات، وأُبلغت الجهة المختصة ومقاول الصيانة، وأُغلقت دورات المياه غير الصالحة للاستخدام، ووُفرت مياه الشرب المعبأة للطلاب حتى انصرافهم.',
+    rec:'متابعة تعبئة الخزانات وإصلاح العطل، وفحص المضخات والعوامات دوريًا، وتأمين مخزون احتياطي من مياه الشرب.'},
+  {id:'f_ac', t:'محضر تعطل التكييف مع ارتفاع الحرارة', ev:'تعطلت أجهزة التكييف في عدد من الفصول والمرافق مع ارتفاع درجات الحرارة', im:'فأصبحت البيئة الصفية غير مناسبة، وظهرت على بعض الطلاب علامات الإرهاق والضيق',
+    pa:['مقاول الصيانة','إدارة المباني بالتعليم','شركة الكهرباء (933)'],
+    act:'أُبلغ مقاول الصيانة، ونُقل الطلاب إلى الفصول والمرافق المكيفة قدر الإمكان، ووُفرت مياه الشرب، وتابع الموجه الصحي الطلاب ذوي الحالات الصحية.',
+    rec:'متابعة إصلاح الأجهزة المعطلة وجدولة صيانة وقائية قبل فصل الصيف، وتوفير بدائل تهوية مؤقتة.'},
+  {id:'f_paint', t:'محضر أعمال الدهان والصيانة', sub:'الروائح والأبخرة وانصراف الطلاب مبكرًا', ev:'نُفذت أعمال دهان وصيانة داخل مبنى المدرسة نتجت عنها روائح وأبخرة نفاذة', im:'لا تتناسب مع بقاء الطلاب، وقد تسبب لهم ضيق التنفس أو الصداع أو الحساسية',
+    pa:['المقاول المنفذ','إدارة المباني بالتعليم','مكتب التعليم'],
+    act:'أُوقف العمل في الأجزاء القريبة من الفصول، وفُتحت النوافذ والأبواب للتهوية، وأُبعد الطلاب عن مواقع الأعمال، وتابع الموجه الصحي الطلاب المصابين بالحساسية والربو.',
+    rec:'تنسيق أعمال الدهان والصيانة لتكون بعد الدوام أو في الإجازات، وإلزام المقاول بالإشعار المسبق واستخدام مواد منخفضة الروائح.'},
+  {id:'f_sewage', t:'محضر طفح الصرف الصحي أو تسرب المياه', ev:'حدث طفح في شبكة الصرف الصحي / تسرب للمياه داخل المبنى', im:'فانتشرت الروائح والمياه في الممرات ودورات المياه بما يهدد صحة الطلاب وسلامتهم من الانزلاق',
+    pa:['مقاول الصيانة','شركة المياه الوطنية (939)','البلدية (940)','إدارة المباني بالتعليم'],
+    act:'عُزل الموقع المتضرر ووُضعت علامات تحذيرية، وأُبلغ مقاول الصيانة لشفط المياه وإصلاح العطل، وفُصل التيار عن المواقع القريبة من المياه، وأُبعد الطلاب عنها.',
+    rec:'متابعة الإصلاح وتعقيم الموقع قبل عودة الطلاب، وفحص شبكة الصرف والخزانات دوريًا.'},
+  {id:'f_fire', t:'محضر ماس كهربائي أو حريق محدود', ev:'حدث ماس كهربائي / بداية حريق محدود في المبنى', im:'فانبعث دخان وتعطلت أجزاء من الشبكة الكهربائية بما يهدد سلامة الطلاب',
+    pa:['الدفاع المدني (998)','الهلال الأحمر (997)','شركة الكهرباء (933)','مقاول الصيانة'],
+    act:'أُطلق الإنذار ونُفذ الإخلاء وفق خطة الإخلاء إلى نقطة التجمع، وفُصل التيار الكهربائي، واستُخدمت طفايات الحريق، وأُبلغ الدفاع المدني، وتُفقد الطلاب والمنسوبون بالكشوف.',
+    rec:'عدم العودة للمبنى إلا بعد تقرير الجهة المختصة بسلامته، وفحص الشبكة الكهربائية ووسائل الإطفاء، وتقييم تنفيذ خطة الإخلاء.'},
+  {id:'f_gas', t:'محضر تسرب غاز أو رائحة غريبة', ev:'لوحظت رائحة غاز / رائحة غريبة داخل المبنى', im:'مما يشكل خطرًا على سلامة الطلاب والمنسوبين',
+    pa:['الدفاع المدني (998)','مقاول الصيانة','الهلال الأحمر (997)'],
+    act:'أُخلي المبنى وفق خطة الإخلاء، وأُغلق مصدر الغاز وفُتحت النوافذ، ومُنع استخدام أي مصدر لهب أو مفاتيح كهربائية، وأُبلغ الدفاع المدني، وتُفقد الطلاب في نقطة التجمع.',
+    rec:'عدم العودة للمبنى إلا بعد فحص الجهة المختصة، ومراجعة تمديدات الغاز في المقصف والمختبرات.'},
+  {id:'f_weather', t:'محضر الأمطار والأحوال الجوية', sub:'تجمع المياه أو الغبار الكثيف وانصراف الطلاب مبكرًا', ev:'ساءت الأحوال الجوية (أمطار غزيرة وتجمع للمياه / غبار كثيف / رياح شديدة)', im:'بما يؤثر على سلامة الطلاب داخل المبنى وفي طريق عودتهم',
+    pa:['المركز الوطني للأرصاد','الدفاع المدني (998)','مكتب التعليم'],
+    act:'أُدخل الطلاب إلى الفصول وأُغلقت النوافذ، وأُبعدوا عن مواقع تجمع المياه والأسلاك الكهربائية، وتابع الموجه الصحي طلاب الربو والحساسية، ونُسق مع مكتب التعليم.',
+    rec:'متابعة تنبيهات الأرصاد، وتصريف المياه وفحص الأسطح والمزاريب، ومراجعة سلامة المبنى بعد انتهاء الحالة.'},
+  {id:'f_pest', t:'محضر رش المبيدات ومكافحة الحشرات', ev:'نُفذت أعمال رش مبيدات ومكافحة حشرات / قوارض داخل المبنى', im:'نتجت عنها روائح لا يصح معها بقاء الطلاب',
+    pa:['شركة المكافحة','البلدية (940)','مكتب التعليم'],
+    act:'أُخلي الموقع المرشوش وأُغلق، وفُتحت النوافذ للتهوية، وأُبعد الطلاب عنه، وحُفظت الأطعمة في المقصف.',
+    rec:'جدولة أعمال المكافحة بعد الدوام أو في الإجازات، وتهوية المبنى قبل عودة الطلاب.'},
+  {id:'f_build', t:'محضر خلل إنشائي في المبنى', sub:'تشققات أو سقوط أجزاء وانصراف الطلاب مبكرًا', ev:'ظهرت تشققات / سقطت أجزاء من السقف أو الجدران في المبنى', im:'مما يشكل خطرًا على سلامة الطلاب',
+    pa:['إدارة المباني بالتعليم','الدفاع المدني (998)','مقاول الصيانة'],
+    act:'أُخلي الموقع المتضرر وما جاوره وعُزل بشريط تحذيري، ونُقل الطلاب إلى مكان آمن، وصُوّر الموقع ورُفع البلاغ.',
+    rec:'عدم استخدام الموقع حتى صدور تقرير فني بسلامته، ومتابعة الإصلاح مع إدارة المباني.'},
+  {id:'f_other', t:'محضر عطل طارئ آخر', ev:'حدث عطل طارئ', im:'تعذّر معه استمرار اليوم الدراسي بصورة آمنة', other:true,
+    pa:['مقاول الصيانة','إدارة المباني بالتعليم','الدفاع المدني (998)','مكتب التعليم'],
+    act:'أُبعد الطلاب عن موقع العطل، وأُبلغت الجهة المختصة، وبقي الطلاب تحت إشراف المعلمين حتى انصرافهم.',
+    rec:'متابعة إصلاح العطل والتأكد من سلامة المبنى قبل استئناف الدراسة.'}
+];
+const fEv = (f, d, v) => f.other ? `حدث عطل طارئ (${v(d.kind)})` : f.ev;
+FAULTS.forEach(f => REC.push({id:f.id, g:'الأعطال الطارئة وانصراف الطلاب مبكرًا', t:f.t, sub:f.sub || 'وانصراف الطلاب مبكرًا', fault:true,
+  info:[...(f.other ? [['kind','نوع العطل']] : []), ['date','التاريخ','date'], ['start','وقت حدوث العطل','time'], ['loc','موقع العطل في المبنى'], ['out','وقت انصراف الطلاب','time'], ['nst','عدد الطلاب المنصرفين'],
+    ['party','الجهة المبلَّغة','select',f.pa], ['ticket','رقم البلاغ'], ['coord','التنسيق مع','select',F_COORD]],
+  text:(d,v) => `في يوم ${v(dayName(d.date))} الموافق ${v(d.date && hij(d.date))} وفي تمام الساعة ${v(tm(d.start))} ${fEv(f, d, v)}${d.loc ? ' في ' + v(d.loc) : ''}، ${f.im}. وبعد الوقوف على الوضع وإبلاغ ${v(d.party)}${d.ticket ? ' ببلاغ رقم ' + v(d.ticket) : ''}، والتنسيق مع ${v(d.coord)}، تقرر انصراف الطلاب مبكرًا في تمام الساعة ${v(tm(d.out))} وعددهم ${v(d.nst)} طالبًا؛ حفاظًا على سلامتهم وصحتهم، مع تسليمهم لأولياء أمورهم وفق الإجراءات المعتمدة.`,
+  blocks:[['desc','وصف العطل وأثره على الطلاب',3],['action','الإجراءات المتخذة',4],['parents','إبلاغ أولياء الأمور وتسليم الطلاب',3],['recs','التوصيات والمتابعة',3]],
+  people:['att','الحاضرون (فريق الطوارئ)',['الاسم','العمل'],5], sigs:['منسق الأمن والسلامة','وكيل شؤون الطلاب','مدير المدرسة']}));
 const recTpl = id => REC.find(r => r.id === id);
 const recTitle = (tpl, d) => tpl.title ? tpl.title(d || {}) : tpl.t;
 function recDoc(tpl, d, no, rec){
@@ -2308,7 +2378,7 @@ Object.assign(ACT, {
   delIncident: id => confirmBox('حذف مخالفة', 'ستُحذف المخالفة من سجل الطالب.', 'حذف', () => del('incidents/' + id)),
   lmark: (id, b) => lmark(id, b.dataset.v), allIn, addSlot: slotForm, fullSched,
   delSlot: id => confirmBox('حذف حصة', 'ستُحذف الحصة من الجدول الأسبوعي.', 'حذف', async () => { await del('schedule/' + id); }),
-  lessonNotice: id => issueForm(id, {type:'عدم دخول حصة'}), lessonN, dmark:(id, b) => dmark(id, b.dataset.v), dutyAll, dutyN, dutyPlan, dutySheet: kind => printDoc(dutyDoc(kind)), visitBlank: () => printDoc(visitBlank()),
+  lessonNotice: id => issueForm(id, {type:'عدم دخول حصة'}), lessonN, dmark:(id, b) => dmark(id, b.dataset.v), dutyAll, dutyN, dutyPlan, dutyRemind, dutySheet: kind => printDoc(dutyDoc(kind)), visitBlank: () => printDoc(visitBlank()),
   sheet: kind => { const tid = fval('shT'); if (kind !== 'day' && !tid) return toast('أضف معلمًا أولًا', 'bad'); printDoc(sheetDoc(kind, tid)); },
   visit: id => visitForm(id), viewVisit, printVisit: id => { const v = S.visits.find(x => x.id === id); if (v) printDoc(visitDoc(v)); },
   delVisit: id => confirmBox('حذف زيارة', 'ستُحذف الزيارة الصفية.', 'حذف', () => del('visits/' + id)),
@@ -3183,9 +3253,12 @@ function absentOn(date){ const a = new Set(S.absences.filter(x => x.date === dat
 const subKey = (date, eid) => (date + '_' + eid).slice(0, 64);
 const subOf = (date, e) => S.subs.find(x => x.id === subKey(date, e.id));
 // المقترحون: الحاضرون الفارغون في الحصة، الأقل انتظارًا هذا الشهر ثم الأقل حصصًا ذلك اليوم ثم الأقل نصابًا
+// المدير والوكيل لا يُكلَّفان بالانتظار، ويمكن تغيير ذلك لأي معلم من بطاقته (noSub)
+const nmEq = (a, b) => !!a && !!b && String(a).replace(/\s+/g, ' ').trim() === String(b).replace(/\s+/g, ' ').trim();
+const noSubT = t => typeof t.noSub === 'boolean' ? t.noSub : nmEq(t.name, set().principal) || nmEq(t.name, set().deputy) || /^(مدير المدرسة|وكيل)/.test(String(t.specialty || '').trim());
 function subCands(date, e){ const day = wdOf(date), ab = absentOn(date), m = date.slice(0, 7);
   const busy = new Set(S.schedule.filter(x => +x.day === day && +x.p === +e.p).map(x => x.tid)); S.subs.filter(x => x.date === date && +x.p === +e.p && x.entryId !== e.id).forEach(x => busy.add(x.subId));
-  return S.teachers.filter(t => !ab.has(t.id) && !busy.has(t.id)).map(t => ({t, load:S.schedule.filter(x => x.tid === t.id).length, subs:S.subs.filter(x => x.subId === t.id && (x.date || '').startsWith(m)).length,
+  return S.teachers.filter(t => !ab.has(t.id) && !busy.has(t.id) && !noSubT(t)).map(t => ({t, load:S.schedule.filter(x => x.tid === t.id).length, subs:S.subs.filter(x => x.subId === t.id && (x.date || '').startsWith(m)).length,
     day:S.schedule.filter(x => x.tid === t.id && +x.day === day).length + S.subs.filter(x => x.subId === t.id && x.date === date).length})).sort((a,b) => a.subs - b.subs || a.day - b.day || a.load - b.load); }
 function subsNeed(date){ const day = wdOf(date), ab = absentOn(date); return S.schedule.filter(e => +e.day === day && ab.has(e.tid)).sort((a,b) => a.p - b.p); }
 function subsPanel(date){ const ab = absentOn(date), need = subsNeed(date), m = date.slice(0, 7);
@@ -4296,6 +4369,11 @@ const REC_AUTO = {
   cheat:d => ({desc:`أثناء اختبار مادة ${d.subject || ''} لوحظ على الطالب ${d.student || ''} ما يلي:`, said:'أفاد الطالب بما يلي:', action:'أُثبتت الحالة، ورُفعت لرئيس لجنة الكنترول، وأُبلغ ولي الأمر، وطُبق الإجراء وفق لائحة تقويم الطالب.'}),
   envelope:d => ({notes:`فُتحت المظاريف بحضور اللجنة، وكانت ${d.state || 'سليمة ومختومة'}.`})
 };
+FAULTS.forEach(f => { REC_AUTO[f.id] = d => ({
+  desc:`${f.other ? 'حدث عطل طارئ' + (d.kind ? ' (' + d.kind + ')' : '') : f.ev}${d.loc ? ' في ' + d.loc : ''}${d.start ? ' في تمام الساعة ' + tm(d.start) : ''}، ${f.im}.`,
+  action:`${f.act}${d.party ? ' وأُبلغ ' + d.party + (d.ticket ? ' ببلاغ رقم ' + d.ticket : '') + '.' : ''}${d.coord ? ' ونُسق مع ' + d.coord + ' بشأن انصراف الطلاب.' : ''}`,
+  parents:`أُبلغ أولياء الأمور برسالة نصية وفي مجموعات الفصول بسبب الانصراف وموعده${d.out ? ' (الساعة ' + tm(d.out) + ')' : ''}، وسُلّم الطلاب لأولياء أمورهم أو من يفوّضونه، وركب طلاب النقل الحافلات تحت إشراف المناوبين، وبقي من تأخر استلامه تحت إشراف المعلم المناوب حتى استلامه.`,
+  recs:f.rec}); });
 const recSigsOf = id => S.recsigns.filter(x => x.recordId === id);
 function recPlain(r){ const tpl = recTpl(r.tpl), d = r.data || {}; if (!tpl) return r.title;
   if (tpl.text) return tpl.text(d, x => x || '…');
