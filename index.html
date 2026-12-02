@@ -351,7 +351,7 @@ const MODE = T_ARG ? 'teacher' : hashArg('p') ? 'parent' : 'admin';
 document.documentElement.classList.toggle('portal', MODE !== 'admin');
 const KEY = T_ARG || hashArg('p');
 let token = store.get('mdr.token');
-const APP_VER = '4.13'; // ارفعه مع site/version.json في كل نشر
+const APP_VER = '4.14'; // ارفعه مع site/version.json في كل نشر
 const DEV = store.get('mdr.dev') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('mdr.dev', DEV);
 const devInfo = () => { const u = navigator.userAgent; return {device:DEV, deviceName:`${/iPhone|iPad/.test(u) ? 'آيفون' : /Android/.test(u) ? 'أندرويد' : 'كمبيوتر'} · ${/Edg/.test(u) ? 'Edge' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'متصفح'}`}; };
 const ERR = {
@@ -838,7 +838,7 @@ function vTeachers(){
     const ab = S.absences.filter(a => a.teacherId === t.id);
     const g = ab.filter(a => a.type === 'غياب').length, l = ab.length - g, nn = S.notices.filter(n => n.teacherId === t.id).length;
     const wa = waLink(t.phone, linkMsg(t));
-    return `<tr><td><b>${esc(t.name)}</b><div class="m" style="font-size:12px;color:var(--muted)">${esc(t.specialty||'')}</div></td>
+    return `<tr><td><b>${esc(t.name)}</b>${EMP_SHORT[empOf(t)] ? ` <span class="chip">${EMP_SHORT[empOf(t)]} · لا انتظار</span>` : ''}<div class="m" style="font-size:12px;color:var(--muted)">${esc(t.specialty||'')}</div></td>
       <td>${phoneCell(t.phone)} ${wa ? `<a class="btn sm wa" href="${esc(wa)}" target="_blank" rel="noopener">واتساب</a>` : ''}</td>
       <td class="num">${g}</td><td class="num">${l}</td><td class="num">${nn}</td>
       <td class="acts"><button class="btn sm" data-act="teacherFile" data-id="${t.id}">السجل</button><button class="btn sm" data-act="copy" data-v="${esc(teacherLink(t))}">نسخ رابط المعلم</button>
@@ -960,12 +960,12 @@ function teacherForm(id){
     <div class="f"><label for="t_mail">البريد الإلكتروني</label><input id="t_mail" type="email" dir="ltr" placeholder="name@moe.gov.sa" value="${esc(t.email)}"></div>
     <div class="f"><label for="t_nid">السجل المدني</label><input id="t_nid" dir="ltr" inputmode="numeric" value="${esc(t.nid)}"></div>
     <div class="f"><label for="t_role">دوره في الكنترول</label><select id="t_role">${CTRL_ROLES.map(r => `<option value="${r}" ${r === (t.ctrlRole || '') ? 'selected' : ''}>${r || '— يشارك في التصحيح —'}</option>`).join('')}</select><span class="hint">«كنترول» و«ملاحظ» لا يدخلان في توزيع التصحيح التلقائي.</span></div>
-    <div class="f full"><label class="check"><input type="checkbox" id="t_nosub" ${noSubT({...t, name:t.name || ''}) ? 'checked' : ''}> لا يُكلَّف بحصص الانتظار (المدير والوكيل)</label></div>
+    <div class="f full"><label for="t_emp">نوع ارتباطه بالمدرسة (حصص الانتظار)</label><select id="t_emp">${EMP_TYPES.map(([v, l]) => `<option value="${v}" ${v === empOf({...t, name:t.name || ''}) ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="hint">الدائم فقط يُكلَّف بالانتظار. المكمل (يكمل نصابه من مدرسة أخرى) والإداري والمدير والوكيل لا يظهرون في المقترحين.</span></div>
     ${id ? `<div class="f full"><label class="check"><input type="checkbox" id="t_rekey"> إلغاء رابط المعلم الحالي وإنشاء رابط جديد</label></div>` : ''}</div>`,
     `<button class="btn pri" id="ok">حفظ</button><button class="btn" data-act="close">إلغاء</button>`);
   $('#ok').onclick = async () => {
     const name = fval('t_name'); if (!name) return toast('اكتب اسم المعلم', 'bad'); if (fval('t_mail') && !okMail(fval('t_mail'))) return toast('البريد الإلكتروني غير صحيح', 'bad');
-    const data = {...t, name, specialty:fval('t_spec'), phone:fval('t_phone'), email:fval('t_mail'), nid:fval('t_nid'), ctrlRole:fval('t_role'), noSub:!!document.getElementById('t_nosub')?.checked}; delete data.id;
+    const data = {...t, name, specialty:fval('t_spec'), phone:fval('t_phone'), email:fval('t_mail'), nid:fval('t_nid'), ctrlRole:fval('t_role'), emp:fval('t_emp') || 'perm', noSub:(fval('t_emp') || 'perm') !== 'perm'}; delete data.id;
     if (!data.key || document.getElementById('t_rekey')?.checked) data.key = rnd(16);
     if (!id) data.createdAt = Date.now();
     if (await put('teachers/' + (id || newId('teachers')), data)) { closeModal(); toast('تم حفظ بيانات المعلم'); }
@@ -3323,20 +3323,28 @@ const subOf = (date, e) => S.subs.find(x => x.id === subKey(date, e.id));
 // المقترحون: الحاضرون الفارغون في الحصة، الأقل انتظارًا هذا الشهر ثم الأقل حصصًا ذلك اليوم ثم الأقل نصابًا
 // المدير والوكيل لا يُكلَّفان بالانتظار، ويمكن تغيير ذلك لأي معلم من بطاقته (noSub)
 const nmEq = (a, b) => !!a && !!b && String(a).replace(/\s+/g, ' ').trim() === String(b).replace(/\s+/g, ' ').trim();
-const noSubT = t => typeof t.noSub === 'boolean' ? t.noSub : nmEq(t.name, set().principal) || nmEq(t.name, set().deputy) || /^(مدير المدرسة|وكيل)/.test(String(t.specialty || '').trim());
+// نوع ارتباط المعلم بالمدرسة: الدائم وحده يأخذ انتظارًا؛ المكمل والإداري والمدير والوكيل لا يأخذون
+const EMP_TYPES = [['perm','دائم في المدرسة — يأخذ حصص الانتظار'],['part','مكمل نصاب من مدرسة أخرى — لا يأخذ انتظارًا'],['admin','إداري — لا يأخذ انتظارًا'],['lead','مدير أو وكيل — لا يأخذ انتظارًا']];
+const EMP_SHORT = {part:'مكمل', admin:'إداري', lead:'مدير/وكيل'};
+const empOf = t => { if (EMP_SHORT[t.emp] || t.emp === 'perm') return t.emp; const sp = String(t.specialty || '').trim();
+  if (nmEq(t.name, set().principal) || nmEq(t.name, set().deputy) || /^(مدير المدرسة|وكيل)/.test(sp)) return 'lead';
+  if (/إدار|سكرتير|مساعد إداري|محضر|حارس/.test(sp)) return 'admin'; if (/مكمل|تكميل|نصاب/.test(sp)) return 'part';
+  return t.noSub === true ? 'lead' : 'perm'; };
+const noSubT = t => empOf(t) !== 'perm';
 function subCands(date, e){ const day = wdOf(date), ab = absentOn(date), m = date.slice(0, 7);
   const busy = new Set(S.schedule.filter(x => +x.day === day && +x.p === +e.p).map(x => x.tid)); S.subs.filter(x => x.date === date && +x.p === +e.p && x.entryId !== e.id).forEach(x => busy.add(x.subId));
-  return S.teachers.filter(t => !ab.has(t.id) && !busy.has(t.id) && !noSubT(t)).map(t => ({t, load:S.schedule.filter(x => x.tid === t.id).length, subs:S.subs.filter(x => x.subId === t.id && (x.date || '').startsWith(m)).length,
-    day:S.schedule.filter(x => x.tid === t.id && +x.day === day).length + S.subs.filter(x => x.subId === t.id && x.date === date).length})).sort((a,b) => a.subs - b.subs || a.day - b.day || a.load - b.load); }
+  return S.teachers.filter(t => !ab.has(t.id) && !noSubT(t)).map(t => ({t, busy:busy.has(t.id), load:S.schedule.filter(x => x.tid === t.id).length, subs:S.subs.filter(x => x.subId === t.id && (x.date || '').startsWith(m)).length,
+    day:S.schedule.filter(x => x.tid === t.id && +x.day === day).length + S.subs.filter(x => x.subId === t.id && x.date === date).length})).sort((a,b) => a.busy - b.busy || a.subs - b.subs || a.day - b.day || a.load - b.load); }
+const subFree = (date, e) => subCands(date, e).filter(y => !y.busy);
 function subsNeed(date){ const day = wdOf(date), ab = absentOn(date); return S.schedule.filter(e => +e.day === day && ab.has(e.tid)).sort((a,b) => a.p - b.p); }
 function subsPanel(date){ const ab = absentOn(date), need = subsNeed(date), m = date.slice(0, 7);
   const month = sortBy(S.teachers.map(t => ({t, n:S.subs.filter(x => x.subId === t.id && (x.date || '').startsWith(m)).length})).filter(x => x.n), 'n', -1);
   if (!ab.size) return `<section class="panel"><h3>حصص الانتظار</h3><p class="sub">لا يوجد معلم غائب في هذا اليوم. عند تسجيل غياب معلم أو رصده «غ» أو اعتماد إجازته تظهر حصصه هنا مع المقترحين لتغطيتها.</p>${month.length ? `<p class="sub">انتظار هذا الشهر: ${month.map(x => `${esc(x.t.name)} (${x.n})`).join('، ')}</p>` : ''}</section>`;
   const done = need.filter(e => subOf(date, e)).length;
-  return `<section class="panel"><h3>حصص الانتظار ${need.length ? `(${done} من ${need.length})` : ''}</h3><p class="sub">الغائبون: ${[...ab].map(i => esc(tName(i))).join('، ')}. يظهر أولًا الأقل انتظارًا هذا الشهر، ثم الأقل حصصًا في اليوم، ثم الأقل نصابًا.</p>
+  return `<section class="panel"><h3>حصص الانتظار ${need.length ? `(${done} من ${need.length})` : ''}</h3><p class="sub">الغائبون: ${[...ab].map(i => esc(tName(i))).join('، ')}. في القائمة: «✅ فاضي» ما عنده حصة في هذا الوقت (الأقل انتظارًا هذا الشهر أولًا)، و«⛔ مشغول» عنده حصة فلا يُختار. المكمل والإداري والمدير والوكيل لا يظهرون.</p>
     ${isAdmin() && need.length ? `<div class="tools"><button class="btn pri" data-act="subAuto">توزيع تلقائي</button><button class="btn" data-act="subSend" ${done ? '' : 'disabled'}>إرسال التكليفات</button><button class="btn" data-act="subForm">نموذج حصص الانتظار</button><button class="btn" data-act="subPrint">طباعة جدول الانتظار</button></div>` : ''}
-    ${need.length ? `<div class="tablewrap"><table class="tbl" style="min-width:600px"><thead><tr><th>الحصة</th><th>الفصل</th><th>الغائب</th><th>المكلّف بالانتظار</th><th></th></tr></thead><tbody>${need.map(e => { const x = subOf(date, e), c = subCands(date, e), cur = x && !c.some(y => y.t.id === x.subId) ? [{t:teacher(x.subId) || {id:x.subId, name:'—'}, subs:'', day:''}] : [];
-      return `<tr><td class="num"><b>${esc(e.p)}</b></td><td>${esc(String(e.cls || '—').split(' - ')[0])}</td><td>${esc(tName(e.tid))}</td><td><select data-subsel="${e.id}" aria-label="المكلف بالحصة ${esc(e.p)}" ${isAdmin() ? '' : 'disabled'}><option value="">— لم يُكلَّف أحد —</option>${[...cur, ...c].map(y => `<option value="${y.t.id}" ${x && x.subId === y.t.id ? 'selected' : ''}>${esc(y.t.name)}${y.subs !== '' ? ` · انتظار الشهر ${y.subs} · حصصه اليوم ${y.day}` : ''}</option>`).join('')}</select></td><td>${x ? (x.ack ? `<span class="chip ok">${x.ack.img ? 'وقّع' : 'استلم'}</span>` : '<span class="chip warn">لم يوقّع</span>') : ''}</td></tr>`; }).join('')}</tbody></table></div>`
+    ${need.length ? `<div class="tablewrap"><table class="tbl" style="min-width:600px"><thead><tr><th>الحصة</th><th>الفصل</th><th>الغائب</th><th>المكلّف بالانتظار</th><th></th></tr></thead><tbody>${need.map(e => { const x = subOf(date, e), c = subCands(date, e), nFree = c.filter(y => !y.busy).length, cur = x && !c.some(y => y.t.id === x.subId) ? [{t:teacher(x.subId) || {id:x.subId, name:'—'}, subs:'', day:''}] : [];
+      return `<tr><td class="num"><b>${esc(e.p)}</b></td><td>${esc(String(e.cls || '—').split(' - ')[0])}</td><td>${esc(tName(e.tid))}</td><td><select data-subsel="${e.id}" aria-label="المكلف بالحصة ${esc(e.p)}" ${isAdmin() ? '' : 'disabled'}><option value="">— لم يُكلَّف أحد —</option>${[...cur, ...c].map(y => `<option value="${y.t.id}" ${x && x.subId === y.t.id ? 'selected' : ''} ${y.busy && !(x && x.subId === y.t.id) ? 'disabled' : ''}>${y.busy ? '⛔ مشغول — عنده حصة · ' : y.subs !== '' ? '✅ فاضي — ما عنده حصة · ' : ''}${esc(y.t.name)}${y.subs !== '' && !y.busy ? ` · انتظار الشهر ${y.subs} · حصصه اليوم ${y.day}` : ''}</option>`).join('')}</select>${nFree ? '' : '<div class="m" style="color:var(--bad);font-size:12px">لا يوجد معلم فاضي في هذه الحصة</div>'}</td><td>${x ? (x.ack ? `<span class="chip ok">${x.ack.img ? 'وقّع' : 'استلم'}</span>` : '<span class="chip warn">لم يوقّع</span>') : ''}</td></tr>`; }).join('')}</tbody></table></div>`
       : '<div class="empty">الغائبون ليست لهم حصص في جدول هذا اليوم.</div>'}
     ${month.length ? `<p class="sub" style="margin-top:8px">انتظار هذا الشهر: ${month.map(x => `${esc(x.t.name)} (${x.n})`).join('، ')}</p>` : ''}</section>`; }
 const subDoc = (date, e, tid) => ({id:subKey(date, e.id), date, p:+e.p, entryId:e.id, cls:String(e.cls || '').split(' - ')[0], absentId:e.tid, absentName:tName(e.tid), subId:tid, subName:tName(tid), at:Date.now()});
@@ -3344,7 +3352,7 @@ document.addEventListener('change', async e => { const el = e.target.closest('[d
   if (!el.value) { const x = subOf(date, en); if (x) await del('subs/' + x.id); return; }
   const {id, ...d} = subDoc(date, en, el.value); await put('subs/' + id, d); });
 async function subAuto(){ const date = UI.schDate || today(), docs = [];
-  for (const e of subsNeed(date)) { if (subOf(date, e)) continue; const c = subCands(date, e).filter(y => !docs.some(d => d.date === date && d.p === +e.p && d.subId === y.t.id));
+  for (const e of subsNeed(date)) { if (subOf(date, e)) continue; const c = subFree(date, e).filter(y => !docs.some(d => d.date === date && d.p === +e.p && d.subId === y.t.id));
     c.sort((a, b) => (a.subs + docs.filter(d => d.subId === a.t.id).length) - (b.subs + docs.filter(d => d.subId === b.t.id).length) || (a.day + docs.filter(d => d.subId === a.t.id).length) - (b.day + docs.filter(d => d.subId === b.t.id).length) || a.load - b.load);
     if (c[0]) docs.push(subDoc(date, e, c[0].t.id)); }
   if (!docs.length) return toast('لا توجد حصص بلا تكليف، أو لا يوجد معلم فارغ', 'bad');
