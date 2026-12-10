@@ -351,7 +351,7 @@ const MODE = T_ARG ? 'teacher' : hashArg('p') ? 'parent' : 'admin';
 document.documentElement.classList.toggle('portal', MODE !== 'admin');
 const KEY = T_ARG || hashArg('p');
 let token = store.get('mdr.token');
-const APP_VER = '4.17'; // ارفعه مع site/version.json في كل نشر
+const APP_VER = '4.20'; // ارفعه مع site/version.json في كل نشر
 const DEV = store.get('mdr.dev') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('mdr.dev', DEV);
 const devInfo = () => { const u = navigator.userAgent; return {device:DEV, deviceName:`${/iPhone|iPad/.test(u) ? 'آيفون' : /Android/.test(u) ? 'أندرويد' : 'كمبيوتر'} · ${/Edg/.test(u) ? 'Edge' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'متصفح'}`}; };
 const ERR = {
@@ -760,7 +760,7 @@ function renderNav(){
      <span class="m">آخر تحديث: ${esc(stamp(S.syncedAt))}</span>
      <div class="tools"><button class="btn sm" data-act="refresh">تحديث</button><button class="btn sm" data-act="logout">تسجيل الخروج</button></div>`;
 }
-function go(k){ UI.tab = k; store.set('mdr.tab', k); render(true); window.scrollTo(0,0); }
+function go(k){ UI.sel = null; UI.tab = k; store.set('mdr.tab', k); render(true); window.scrollTo(0,0); }
 
 function render(force){
   if (MODE === 'teacher') return renderTeacher();
@@ -823,6 +823,7 @@ function vDash(){
       </div>
     </section>
   </div>
+  ${latePanel()}
   <div class="grid2">
     <section class="panel"><h3>الإنذار المبكر للطلاب</h3><p class="sub">يُحدَّث تلقائيًا من الحضور والسلوك حسب الحدود في الإعدادات.</p>
       ${(() => { const r = atRisk(); return r.length ? `<div class="list">${r.slice(0,8).map(x => `<div class="row"><div><div class="t">${esc(x.s.name)}</div><div class="m">${esc(sClass(x.s))} — ${esc(x.r.join(' · '))}</div></div><div class="tools">${isAdmin() && x.st.abs ? `<button class="btn sm pri" data-act="stuAbsAsk" data-id="${x.s.id}">مساءلة غياب</button>` : ''}${isAdmin() ? `<button class="btn sm" data-act="stuParent" data-id="${x.s.id}">إشعار</button>` : ''}<button class="btn sm" data-act="studentFile" data-id="${x.s.id}">الملف</button></div></div>`).join('')}${r.length > 8 ? `<p class="sub">و${r.length - 8} طلاب آخرون في قسم الطلاب.</p>` : ''}</div>` : `<div class="empty">${S.students.length ? 'لا توجد حالات تستدعي التدخل.' : 'أضف الطلاب من قسم «الطلاب» ليعمل الإنذار المبكر.'}</div>`; })()}</section>
@@ -838,7 +839,7 @@ function vTeachers(){
     const ab = S.absences.filter(a => a.teacherId === t.id);
     const g = ab.filter(a => a.type === 'غياب').length, l = ab.length - g, nn = S.notices.filter(n => n.teacherId === t.id).length;
     const wa = waLink(t.phone, linkMsg(t));
-    return `<tr><td><b>${esc(t.name)}</b>${EMP_SHORT[empOf(t)] ? ` <span class="chip">${EMP_SHORT[empOf(t)]} · لا انتظار</span>` : ''}<div class="m" style="font-size:12px;color:var(--muted)">${esc(t.specialty||'')}</div></td>
+    return `<tr>${UI.sel?.c === 'teachers' ? `<td>${selBox('teachers', t.id)}</td>` : ''}<td><b>${esc(t.name)}</b>${EMP_SHORT[empOf(t)] ? ` <span class="chip">${EMP_SHORT[empOf(t)]} · لا انتظار</span>` : ''}<div class="m" style="font-size:12px;color:var(--muted)">${esc(t.specialty||'')}</div></td>
       <td>${phoneCell(t.phone)} ${wa ? `<a class="btn sm wa" href="${esc(wa)}" target="_blank" rel="noopener">واتساب</a>` : ''}</td>
       <td class="num">${g}</td><td class="num">${l}</td><td class="num">${nn}</td>
       <td class="acts"><button class="btn sm" data-act="teacherFile" data-id="${t.id}">السجل</button><button class="btn sm" data-act="copy" data-v="${esc(teacherLink(t))}">نسخ رابط المعلم</button>
@@ -847,7 +848,7 @@ function vTeachers(){
   return head('المعلمون والغياب', 'أسماء المعلمين وأرقام جوالاتهم وسجل الغياب والتأخر لكل معلم.',
     (isAdmin() ? `<button class="btn pri" data-act="recAbs">تسجيل غياب أو تأخر</button><button class="btn pri" data-act="hudhoori">رفع تقرير حضوري</button><button class="btn" data-act="addTeacher">إضافة معلم</button><button class="btn" data-act="bulkTeachers">إضافة مجموعة</button><button class="btn" data-act="importTeachers">استيراد من Excel</button><button class="btn" data-act="leaveAdd">تسجيل إجازة أو استئذان</button><button class="btn" data-act="sendLinks">إرسال الروابط للجميع</button><button class="btn" data-act="pdfNew" data-id="teachers">PDF للتوقيع</button>` : '') + `<button class="btn" data-act="exportAbs">تنزيل سجل الغياب</button>`) + loadingNote() + leavesPanel() +
     (S.teachers.length ? '<div class="notice-bar info">لكل معلم رابط خاص ثابت، تظهر فيه كل تعاميمه ومساءلاته. يكفي إرساله مرة واحدة، ثم تُبلَّغ المجموعة برسالة واحدة.</div>' : '') +
-    (S.teachers.length ? `<div class="tablewrap"><table class="tbl"><thead><tr><th>المعلم</th><th>الجوال</th><th>غياب</th><th>تأخر وخروج</th><th>مساءلات</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+    selBar('teachers', S.teachers) + (S.teachers.length ? `<div class="tablewrap"><table class="tbl"><thead><tr>${UI.sel?.c === 'teachers' ? '<th></th>' : ''}<th>المعلم</th><th>الجوال</th><th>غياب</th><th>تأخر وخروج</th><th>مساءلات</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
       : `<div class="empty">لا يوجد معلمون بعد. ${isAdmin() ? 'اضغط «إضافة مجموعة» والصق الأسماء والأرقام دفعة واحدة.' : ''}</div>`);
 }
 
@@ -857,10 +858,10 @@ function vNotices(){
   const list = nList();
   const seg = [['all','الكل'],['issued','بانتظار المعلم'],['overdue','انتهت المهلة'],['replied','بانتظار القرار'],['closed','مغلقة']].map(([k,l]) => `<button data-act="nFilter" data-id="${k}" aria-pressed="${f===k}">${l}</button>`).join('');
   return head('المساءلات', 'تصدر المساءلة، فيكتب المعلم إفادته ويوقّع، ثم يصدر قرار المدير بتوقيعه.', (isAdmin() ? `<button class="btn pri" data-act="issue">إصدار مساءلة</button><button class="btn" data-act="issueMany">إصدار لعدة معلمين</button>${S.notices.some(n => n.status === 'issued') ? '<button class="btn" data-act="sendNotices">إرسال المعلقة للجميع</button>' : ''}<button class="btn" data-act="dlNotices">تنزيل الكل</button>` : '')) + loadingNote() +
-    `<div class="seg" role="group" aria-label="تصفية">${seg}</div>` +
+    `<div class="seg" role="group" aria-label="تصفية">${seg}</div>` + selBar('notices', list) +
     (list.length ? `<div class="cards">${list.map(n => { const [c,l] = nStatus(n); const t = teacher(n.teacherId);
       const wa = t && waLink(t.phone, noticeMsg(n));
-      return `<article class="card"><div class="top"><div><div class="t">${esc(tName(n.teacherId))}</div><div class="m">مساءلة رقم <span class="num">${esc(n.no)}</span> · ${esc(n.kind)}</div></div><span class="chip ${c}">${l}</span></div>
+      return `<article class="card">${selBox('notices', n.id)}<div class="top"><div><div class="t">${esc(tName(n.teacherId))}</div><div class="m">مساءلة رقم <span class="num">${esc(n.no)}</span> · ${esc(n.kind)}</div></div><span class="chip ${c}">${l}</span></div>
         <div class="m">${esc(dayName(n.date))} ${esc(hij(n.date))}${(n.attachments||[]).length ? ' · ' + n.attachments.length + ' مرفق' : ''}</div>
         <div class="acts"><button class="btn sm pri" data-act="viewNotice" data-id="${n.id}">عرض النموذج</button>
           ${n.status === 'issued' ? `<button class="btn sm" data-act="reply" data-id="${n.id}">إفادة المعلم وتوقيعه</button>` : ''}
@@ -4627,12 +4628,12 @@ async function hdParse(file){
   const hi = rows.findIndex(r => r.some(x => String(x).trim() === 'السجل المدني') && r.some(x => String(x).includes('حالة التحضير')));
   if (hi < 0) throw new Error('لم أجد عناوين تقرير حضوري (السجل المدني، حالة التحضير). صدّر «تقرير الحضور والانصراف» من حضوري بصيغة Excel.');
   const H = rows[hi].map(x => String(x).trim()), ix = n => H.indexOf(n);
-  const c = {id:ix('السجل المدني'), name:ix('الإسم') >= 0 ? ix('الإسم') : ix('الاسم'), title:ix('المسمى الوظيفي'), date:ix('التاريخ'), st:ix('حالة التحضير'), inT:ix('توقيت الحضور')};
+  const c = {id:ix('السجل المدني'), name:ix('الإسم') >= 0 ? ix('الإسم') : ix('الاسم'), title:ix('المسمى الوظيفي'), date:ix('التاريخ'), st:ix('حالة التحضير'), inT:ix('توقيت الحضور'), perm:ix('الاستئذانات')};
   const recs = [];
   for (const r of rows.slice(hi + 1)) {
     const id = String(r[c.id] ?? '').trim(); if (!id || id === 'المجموع') continue;
     const iso = hdDate(r[c.date]); if (!iso) continue;
-    recs.push({nid:id.replace(/\D/g, ''), name:String(r[c.name] ?? '').trim(), title:String(r[c.title] ?? '').trim(), iso, st:String(r[c.st] ?? '').trim(), inT:c.inT >= 0 ? r[c.inT] : ''});
+    recs.push({nid:id.replace(/\D/g, ''), name:String(r[c.name] ?? '').trim(), title:String(r[c.title] ?? '').trim(), iso, st:String(r[c.st] ?? '').trim(), inT:c.inT >= 0 ? r[c.inT] : '', perm:c.perm >= 0 ? r[c.perm] : ''});
   }
   if (!recs.length) throw new Error('الملف لا يحتوي أسطر حضور.');
   return recs;
@@ -4640,7 +4641,7 @@ async function hdParse(file){
 function hdEvents(recs){
   const cfg = hdCfg(), byNid = new Map(), byName = new Map();
   for (const t of S.teachers) { const n = String(t.nid || '').replace(/\D/g, ''); if (n) byNid.set(n, t); byName.set(hdNorm(t.name), t); }
-  const cat = st => st === 'غياب' ? 'absent' : /اجاز|إجاز/.test(st) ? 'leave' : st === 'عطلة الأسبوع' ? 'weekend' : 'ok';
+  const cat = st => st === 'غياب' ? 'absent' : /اجاز|إجاز/.test(st) ? 'leave' : st === 'عطلة الأسبوع' ? 'weekend' : /^استئذان/.test(st) && !/خروج/.test(st) ? 'perm' : 'ok';
   // collective days: (almost) everyone absent → official holiday, not an absence
   const day = {}; for (const r of recs) { const k = cat(r.st); if (k === 'weekend') continue; const d = day[r.iso] ||= {n:0, a:0}; d.n++; if (k === 'absent') d.a++; }
   const hol = new Set(Object.entries(day).filter(([, v]) => v.n >= 3 && v.a / v.n >= 0.8).map(([d]) => d));
@@ -4652,14 +4653,21 @@ function hdEvents(recs){
     if (!t) { t = byName.get(hdNorm(r.name)); if (t && r.nid && !t.nid) nidFix.set(t.id, r.nid); }
     let ev = null;
     if (k === 'absent' && !hol.has(r.iso)) ev = {type:'غياب', minutes:'', inT:''};
+    else if (k === 'perm') { // arrival permission in Hudhoori: covered from the start time for its duration
+      const m = hdIn(r.inT), st = hdStart(r.iso, cfg), d = hdIn(r.perm), end = d ? hdMin(st) + d : null;
+      const pTxt = end != null ? `مستأذن من ${st} إلى ${hdHHMM(end)}` : 'مستأذن في حضوري';
+      if (m != null && end != null && m > end) ev = {type:'تأخر صباحي', minutes:String(m - end), inT:hdHHMM(m), start:hdHHMM(end), perm:pTxt};
+      else ev = {type:'استئذان', info:true, minutes:'', inT:m != null ? hdHHMM(m) : '', start:st, perm:pTxt};
+    }
     else if (k === 'ok') {
       const m = hdIn(r.inT), st = hdStart(r.iso, cfg);
       if (m != null && m > hdMin(st)) ev = {type:'تأخر صباحي', minutes:String(m - hdMin(st)), inT:hdHHMM(m), start:st};
     }
     if (!ev) continue;
-    if (!t) { if (!/معلم/.test(r.title) && r.title) continue; // non-teaching staff are not part of the platform
-      const k = r.nid || hdNorm(r.name); if (!newT.has(k)) newT.set(k, {tmp:'new:' + k, name:r.name, nid:r.nid}); t = {id:newT.get(k).tmp}; }
-    out.push({...ev, teacherId:t.id, date:r.iso, dup:have.has(`${t.id}|${r.iso}|${ev.type}`)});
+    if (!t) { // every employee in the file (teachers and administrative staff), like Hudhoori itself
+      const emp = /مدير|وكيل/.test(r.title) ? 'lead' : !r.title || /معلم/.test(r.title) ? 'perm' : 'admin';
+      const k = r.nid || hdNorm(r.name); if (!newT.has(k)) newT.set(k, {tmp:'new:' + k, name:r.name, nid:r.nid, title:r.title, emp}); t = {id:newT.get(k).tmp}; }
+    out.push({...ev, teacherId:t.id, date:r.iso, dup:!ev.info && have.has(`${t.id}|${r.iso}|${ev.type}`)});
   }
   out.sort((a, b) => a.date.localeCompare(b.date) || tName(a.teacherId).localeCompare(tName(b.teacherId), 'ar'));
   return {events:out, newT:[...newT.values()], nidFix, hol:[...hol].sort()};
@@ -4693,14 +4701,14 @@ function hudhooriForm(){
 }
 function hdReview(R, fname){
   const nm = id => (R.newT.find(t => t.tmp === id) || {}).name || tName(id);
-  const ev = R.events, fresh = ev.filter(x => !x.dup), lates = fresh.filter(x => x.type === 'تأخر صباحي').length, abs = fresh.length - lates;
-  const row = (x, i) => `<tr${x.dup ? ' style="opacity:.55"' : ''}><td><input type="checkbox" class="hd_ck" data-i="${i}" ${x.dup ? 'disabled' : 'checked'} aria-label="تحديد"></td>
+  const ev = R.events, fresh = ev.filter(x => !x.dup && !x.info), perms = ev.filter(x => x.info).length, lates = fresh.filter(x => x.type === 'تأخر صباحي').length, abs = fresh.length - lates;
+  const row = (x, i) => `<tr${x.dup || x.info ? ' style="opacity:.6"' : ''}><td><input type="checkbox" class="hd_ck" data-i="${i}" ${x.dup || x.info ? 'disabled' : 'checked'} aria-label="تحديد"></td>
     <td>${esc(nm(x.teacherId))}${String(x.teacherId).startsWith('new:') ? ' <span class="chip info">جديد</span>' : ''}</td><td>${esc(dayName(x.date))} ${esc(hij(x.date))}</td>
-    <td>${x.type === 'غياب' ? '<span class="chip bad">غياب</span>' : `<span class="chip warn">تأخر <b class="num">${esc(x.minutes)}</b> د</span>`}</td>
-    <td class="num">${x.inT ? `${esc(x.inT)} <span class="hint">(البداية ${esc(x.start)})</span>` : '—'}</td><td>${x.dup ? 'مسجّل سابقًا' : ''}</td></tr>`;
-  modal('مراجعة تقرير حضوري', `<p style="margin:0"><b>${esc(fname)}</b> — حالات جديدة: <b class="num">${fresh.length}</b> (تأخر <b class="num">${lates}</b>، غياب <b class="num">${abs}</b>)${ev.length > fresh.length ? ` · مسجّل سابقًا ${ev.length - fresh.length}` : ''}</p>
+    <td>${x.info ? `<span class="chip info">${esc(x.perm)} — لا يُحسب تأخر</span>` : x.type === 'غياب' ? '<span class="chip bad">غياب</span>' : `<span class="chip warn">تأخر <b class="num">${esc(x.minutes)}</b> د</span>${x.perm ? ` <span class="hint">بعد انتهاء الاستئذان (${esc(x.perm)})</span>` : ''}`}</td>
+    <td class="num">${x.inT ? `${esc(x.inT)}${x.info ? '' : ` <span class="hint">(${x.perm ? 'نهاية الاستئذان' : 'البداية'} ${esc(x.start)})</span>`}` : '—'}</td><td>${x.dup ? 'مسجّل سابقًا' : ''}</td></tr>`;
+  modal('مراجعة تقرير حضوري', `<p style="margin:0"><b>${esc(fname)}</b> — حالات جديدة: <b class="num">${fresh.length}</b> (تأخر <b class="num">${lates}</b>، غياب <b class="num">${abs}</b>)${perms ? ` · استئذانات لا تُحسب ${perms}` : ''}${ev.length - fresh.length - perms ? ` · مسجّل سابقًا ${ev.length - fresh.length - perms}` : ''}</p>
     ${R.hol.length ? `<div class="notice-bar info">أيام اعتُبرت إجازة جماعية ولم تُحسب غيابًا: ${R.hol.map(d => esc(hij(d))).join('، ')}</div>` : ''}
-    ${R.newT.length ? `<div class="notice-bar info">سيُضاف <b class="num">${R.newT.length}</b> معلمًا من الملف تلقائيًا (الاسم والسجل المدني) لأنهم غير مسجلين في المنصة: ${R.newT.map(t => esc(t.name)).join('، ')}. أضف جوالاتهم لاحقًا من «المعلمون والغياب» لإرسال المساءلات واتساب.</div>` : ''}
+    ${R.newT.length ? `<div class="notice-bar info">سيُضاف <b class="num">${R.newT.length}</b> موظفًا من الملف تلقائيًا (الاسم والسجل المدني والمسمى) لأنهم غير مسجلين في المنصة: ${R.newT.map(t => esc(t.name) + (t.title ? ` (${esc(t.title)})` : '')).join('، ')}. أضف جوالاتهم لاحقًا من «المعلمون والغياب» لإرسال المساءلات واتساب.</div>` : ''}
     ${ev.length ? `<div class="tablewrap" style="max-height:46vh;overflow:auto"><table class="tbl"><thead><tr><th><input type="checkbox" id="hd_all" checked aria-label="تحديد الكل"></th><th>المعلم</th><th>اليوم</th><th>الحالة</th><th>وقت الحضور</th><th></th></tr></thead><tbody>${ev.map(row).join('')}</tbody></table></div>` : '<p class="hint">لا توجد حالات تأخر أو غياب في هذا الملف.</p>'}
     ${fresh.length ? `<label class="check f full"><input type="checkbox" id="hd_issue" checked> إصدار مساءلة لكل حالة محددة (تُكتب فيها مدة التأخر ووقت الحضور)</label>
     <div id="hd_sig">${byField('n_by', 'المُصدر')}${sigField('sig_p', 'توقيع المُصدر (مرة واحدة لكل المساءلات)', '')}</div>` : ''}`,
@@ -4711,7 +4719,7 @@ function hdReview(R, fname){
   const syncIssue = () => { $('#hd_sig').hidden = !$('#hd_issue').checked; $('#ok').textContent = $('#hd_issue').checked ? 'تسجيل الحالات وإصدار المساءلات' : 'تسجيل الحالات فقط'; };
   $('#hd_issue').onchange = syncIssue;
   $('#ok').onclick = async () => {
-    const pick = [...document.querySelectorAll('.hd_ck:checked')].map(c => ev[+c.dataset.i]).filter(x => x && !x.dup);
+    const pick = [...document.querySelectorAll('.hd_ck:checked')].map(c => ev[+c.dataset.i]).filter(x => x && !x.dup && !x.info);
     if (!pick.length) return toast('حدد حالة واحدة على الأقل', 'bad');
     const issue = $('#hd_issue').checked; let who = null, sig = null;
     if (issue) { who = byPick('n_by'); if (!who) return; sig = pads.sig_p?.data(); if (!sig) return toast('وقّع في المربع قبل الإصدار', 'bad'); }
@@ -4719,14 +4727,14 @@ function hdReview(R, fname){
     for (const [tid, nid] of R.nidFix) await put('teachers/' + tid, {nid}, true); // remember the civil ID matched by name
     const ids = {}; // create the teachers that came only from the file, for the cases being saved
     for (const t of R.newT) { if (!pick.some(x => x.teacherId === t.tmp)) continue; const id = newId('teachers');
-      if (!await put('teachers/' + id, {name:t.name, specialty:'', phone:'', nid:t.nid || '', key:rnd(16), emp:'perm', source:'hudhoori', createdAt:Date.now()})) { btn.disabled = false; return; }
+      if (!await put('teachers/' + id, {name:t.name, specialty:t.emp === 'perm' ? '' : t.title, phone:'', nid:t.nid || '', key:rnd(16), emp:t.emp, noSub:t.emp !== 'perm', source:'hudhoori', createdAt:Date.now()})) { btn.disabled = false; return; }
       ids[t.tmp] = id; }
     pick.forEach(x => { if (ids[x.teacherId]) x.teacherId = ids[x.teacherId]; });
     const y = (set().year || '1448').replace(/\D/g, '') || '1448';
     let no = S.notices.reduce((m, x) => Math.max(m, parseInt(String(x.no || '').split('/')[0]) || 0), 0), nA = 0, nN = 0;
     for (const x of pick) {
       btn.textContent = `جارٍ الحفظ ${nA + 1} من ${pick.length}…`;
-      const note = x.type === 'غياب' ? 'من تقرير حضوري' : `وقت الحضور ${x.inT} وبداية الدوام ${x.start} — من تقرير حضوري`;
+      const note = x.type === 'غياب' ? 'من تقرير حضوري' : x.perm ? `${x.perm}، ووقت الحضور ${x.inT} — من تقرير حضوري` : `وقت الحضور ${x.inT} وبداية الدوام ${x.start} — من تقرير حضوري`;
       const a = {teacherId:x.teacherId, type:x.type, date:x.date, minutes:x.minutes, note, inTime:x.inT || '', source:'hudhoori', createdAt:Date.now(), by:me.id};
       const aid = newId('absences'); if (!await put('absences/' + aid, a)) break; nA++;
       if (!issue) continue;
@@ -4739,7 +4747,68 @@ function hdReview(R, fname){
     if (issue && nN) go('notices'); else render(true);
   };
 }
-Object.assign(ACT, {hudhoori:hudhooriForm, hdCfg:hdCfgForm});
+/* التأخر التراكمي لكل سنة ميلادية: كل ٤٢٠ دقيقة (٧ ساعات) تُعادل يوم غياب يُحسم ويُرفع في فارس.
+   لا يدخل في الحساب تأخر قُبل عذره في المساءلة. */
+const LATE_DAY = 420;
+function lateYear(y){
+  const acc = new Set(['accept', 'accept_leave']), dec = id => (S.notices.find(n => n.id === id) || {}).decision, m = {};
+  for (const a of S.absences) {
+    if (a.type !== 'تأخر صباحي' || String(a.date || '').slice(0, 4) !== String(y)) continue;
+    const v = parseInt(String(a.minutes || '').replace(/[^\d]/g, '')) || 0; if (!v || (a.noticeId && acc.has(dec(a.noticeId)))) continue;
+    const r = m[a.teacherId] ||= {id:a.teacherId, min:0, n:0}; r.min += v; r.n++;
+  }
+  return Object.values(m).filter(r => teacher(r.id)).sort((a, b) => b.min - a.min);
+}
+function latePanel(){
+  const yrs = [...new Set(S.absences.filter(a => a.type === 'تأخر صباحي').map(a => String(a.date || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+  const y = UI.lateY || String(new Date().getFullYear()); if (!yrs.includes(y)) yrs.unshift(y);
+  const rows = lateYear(y), all = UI.lateAll ? rows : rows.slice(0, 10);
+  return `<section class="panel"><h3>التأخر التراكمي لسنة ${esc(y)}م</h3>
+    <p class="sub">مجموع دقائق التأخر الصباحي لكل موظف منذ ١ يناير. كل <b class="num">٤٢٠</b> دقيقة (٧ ساعات) تُعادل يوم غياب يُحسم ويُرفع في «فارس». لا يُحسب التأخر الذي قُبل عذره في المساءلة.</p>
+    ${yrs.length > 1 ? `<div class="tools" style="margin-bottom:8px">${yrs.map(v => `<button class="btn sm${v === y ? ' pri' : ''}" data-act="lateY" data-id="${v}">${v}</button>`).join('')}</div>` : ''}
+    ${rows.length ? `<div class="tablewrap"><table class="tbl"><thead><tr><th>الموظف</th><th>المرات</th><th>مجموع الدقائق</th><th>أيام تُحسم</th><th>المتبقي لليوم التالي</th></tr></thead><tbody>
+      ${all.map(r => { const d = Math.floor(r.min / LATE_DAY), rest = LATE_DAY - r.min % LATE_DAY, pct = Math.round(r.min % LATE_DAY / LATE_DAY * 100);
+        return `<tr><td><b>${esc(tName(r.id))}</b></td><td class="num">${r.n}</td><td class="num">${r.min}</td>
+          <td>${d ? `<span class="chip bad">${d} يوم — يُرفع في فارس</span>` : '<span class="chip mute">0</span>'}</td>
+          <td><div class="bar" style="margin:0"><div class="track"><div class="fill" style="width:${pct}%"></div></div><span class="n">${rest} د</span></div></td></tr>`; }).join('')}
+      </tbody></table></div>${rows.length > 10 ? `<div style="margin-top:8px"><button class="btn sm" data-act="lateAll">${UI.lateAll ? 'عرض أعلى ١٠' : `عرض الكل (${rows.length})`}</button></div>` : ''}`
+    : '<div class="empty">لا يوجد تأخر مسجّل في هذه السنة.</div>'}</section>`;
+}
+/* تحديد وحذف جماعي: المساءلات والمعلمين */
+const SEL_L = {notices:['مساءلة', 'المساءلات'], teachers:['موظف', 'الموظفين']};
+function selBar(c, list){
+  if (!isAdmin() || !list.length) return '';
+  if (UI.sel?.c !== c) return `<div class="tools" style="margin:8px 0"><button class="btn sm" data-act="selOn" data-id="${c}">☑ تحديد وحذف</button></div>`;
+  const n = UI.sel.ids.size;
+  return `<div class="notice-bar warn" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0"><b id="selN">المحدد: ${n}</b>
+    <button class="btn sm" data-act="selAll" data-id="${c}">تحديد الكل المعروض (${list.length})</button><button class="btn sm" data-act="selNone">إلغاء التحديد</button>
+    <button class="btn sm danger" data-act="selDel">حذف المحدد</button><button class="btn sm" data-act="selOff">إنهاء</button></div>`;
+}
+const selBox = (c, id) => UI.sel?.c === c ? `<label class="check" style="margin:0 0 6px"><input type="checkbox" class="sel_ck" data-id="${esc(id)}" ${UI.sel.ids.has(id) ? 'checked' : ''}> تحديد</label>` : '';
+document.addEventListener('change', e => { const el = e.target.closest('.sel_ck'); if (!el || !UI.sel) return;
+  el.checked ? UI.sel.ids.add(el.dataset.id) : UI.sel.ids.delete(el.dataset.id); const b = document.getElementById('selN'); if (b) b.textContent = 'المحدد: ' + UI.sel.ids.size; });
+function selDelete(){
+  const sel = UI.sel; if (!sel || !sel.ids.size) return toast('حدد عنصرًا واحدًا على الأقل', 'bad');
+  const ids = [...sel.ids], c = sel.c, [one, many] = SEL_L[c];
+  const linked = c === 'notices' ? S.absences.filter(a => a.noticeId && sel.ids.has(a.noticeId)).length : 0;
+  modal(`حذف ${ids.length} ${ids.length === 1 ? one : 'من ' + many}`, `<p style="margin:0">سيُحذف ${ids.length === 1 ? one : ids.length + ' من ' + many} نهائيًا${c === 'notices' ? ' مع توقيعاتها' : '، وتبقى مساءلاتهم وسجلاتهم السابقة'}. لا يمكن التراجع.</p>
+    ${linked ? `<label class="check"><input type="checkbox" id="sel_abs" checked> حذف سجلات الغياب والتأخر المرتبطة بها أيضًا (${linked}) — فلا تدخل في التأخر التراكمي</label>` : ''}`,
+    `<button class="btn danger" id="cOk">حذف</button><button class="btn" data-act="close">إلغاء</button>`);
+  $('#cOk').onclick = async () => {
+    const b = $('#cOk'); b.disabled = true; const withAbs = !!document.getElementById('sel_abs')?.checked; let n = 0, fail = 0;
+    const jobs = ids.map(id => [c, id]);
+    if (withAbs) S.absences.filter(a => a.noticeId && sel.ids.has(a.noticeId)).forEach(a => jobs.push(['absences', a.id]));
+    for (const [col, id] of jobs) {
+      b.textContent = `جارٍ الحذف ${n + fail + 1} من ${jobs.length}…`;
+      try { await api(`/doc/${col}/${id}`, {method:'DELETE'}); S[col] = S[col].filter(x => x.id !== id); n++; } catch(e) { fail++; if (fail === 1) toast(errMsg(e), 'bad'); }
+    }
+    if (!withAbs && c === 'notices') for (const a of S.absences.filter(a => a.noticeId && sel.ids.has(a.noticeId))) await put('absences/' + a.id, {noticeId:null}, true);
+    UI.sel = null; closeModal(); render(true); toast(fail ? `حُذف ${n}، وتعذّر حذف ${fail}` : `تم حذف ${n}`, fail ? 'bad' : '');
+  };
+}
+Object.assign(ACT, {selOn:c => { UI.sel = {c, ids:new Set()}; render(true); }, selOff:() => { UI.sel = null; render(true); }, selNone:() => { UI.sel.ids.clear(); render(true); },
+  selAll:c => { (c === 'notices' ? nList() : S.teachers).forEach(x => UI.sel.ids.add(x.id)); render(true); }, selDel:selDelete});
+Object.assign(ACT, {hudhoori:hudhooriForm, hdCfg:hdCfgForm, lateY:id => { UI.lateY = id; render(true); }, lateAll:() => { UI.lateAll = !UI.lateAll; render(true); }});
 boot();
 })();
 </script>
