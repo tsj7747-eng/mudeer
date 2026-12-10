@@ -351,7 +351,7 @@ const MODE = T_ARG ? 'teacher' : hashArg('p') ? 'parent' : 'admin';
 document.documentElement.classList.toggle('portal', MODE !== 'admin');
 const KEY = T_ARG || hashArg('p');
 let token = store.get('mdr.token');
-const APP_VER = '4.20'; // ارفعه مع site/version.json في كل نشر
+const APP_VER = '4.21'; // ارفعه مع site/version.json في كل نشر
 const DEV = store.get('mdr.dev') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('mdr.dev', DEV);
 const devInfo = () => { const u = navigator.userAgent; return {device:DEV, deviceName:`${/iPhone|iPad/.test(u) ? 'آيفون' : /Android/.test(u) ? 'أندرويد' : 'كمبيوتر'} · ${/Edg/.test(u) ? 'Edge' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'متصفح'}`}; };
 const ERR = {
@@ -4653,11 +4653,10 @@ function hdEvents(recs){
     if (!t) { t = byName.get(hdNorm(r.name)); if (t && r.nid && !t.nid) nidFix.set(t.id, r.nid); }
     let ev = null;
     if (k === 'absent' && !hol.has(r.iso)) ev = {type:'غياب', minutes:'', inT:''};
-    else if (k === 'perm') { // arrival permission in Hudhoori: covered from the start time for its duration
+    else if (k === 'perm') { // arrival permission: lateness still counts from the official start; the permission is only noted
       const m = hdIn(r.inT), st = hdStart(r.iso, cfg), d = hdIn(r.perm), end = d ? hdMin(st) + d : null;
-      const pTxt = end != null ? `مستأذن من ${st} إلى ${hdHHMM(end)}` : 'مستأذن في حضوري';
-      if (m != null && end != null && m > end) ev = {type:'تأخر صباحي', minutes:String(m - end), inT:hdHHMM(m), start:hdHHMM(end), perm:pTxt};
-      else ev = {type:'استئذان', info:true, minutes:'', inT:m != null ? hdHHMM(m) : '', start:st, perm:pTxt};
+      const pTxt = end != null ? `مسجّل استئذان في حضوري من ${st} إلى ${hdHHMM(end)}` : 'مسجّل استئذان في حضوري';
+      if (m != null && m > hdMin(st)) ev = {type:'تأخر صباحي', minutes:String(m - hdMin(st)), inT:hdHHMM(m), start:st, perm:pTxt};
     }
     else if (k === 'ok') {
       const m = hdIn(r.inT), st = hdStart(r.iso, cfg);
@@ -4704,8 +4703,8 @@ function hdReview(R, fname){
   const ev = R.events, fresh = ev.filter(x => !x.dup && !x.info), perms = ev.filter(x => x.info).length, lates = fresh.filter(x => x.type === 'تأخر صباحي').length, abs = fresh.length - lates;
   const row = (x, i) => `<tr${x.dup || x.info ? ' style="opacity:.6"' : ''}><td><input type="checkbox" class="hd_ck" data-i="${i}" ${x.dup || x.info ? 'disabled' : 'checked'} aria-label="تحديد"></td>
     <td>${esc(nm(x.teacherId))}${String(x.teacherId).startsWith('new:') ? ' <span class="chip info">جديد</span>' : ''}</td><td>${esc(dayName(x.date))} ${esc(hij(x.date))}</td>
-    <td>${x.info ? `<span class="chip info">${esc(x.perm)} — لا يُحسب تأخر</span>` : x.type === 'غياب' ? '<span class="chip bad">غياب</span>' : `<span class="chip warn">تأخر <b class="num">${esc(x.minutes)}</b> د</span>${x.perm ? ` <span class="hint">بعد انتهاء الاستئذان (${esc(x.perm)})</span>` : ''}`}</td>
-    <td class="num">${x.inT ? `${esc(x.inT)}${x.info ? '' : ` <span class="hint">(${x.perm ? 'نهاية الاستئذان' : 'البداية'} ${esc(x.start)})</span>`}` : '—'}</td><td>${x.dup ? 'مسجّل سابقًا' : ''}</td></tr>`;
+    <td>${x.info ? `<span class="chip info">${esc(x.perm)} — لا يُحسب تأخر</span>` : x.type === 'غياب' ? '<span class="chip bad">غياب</span>' : `<span class="chip warn">تأخر <b class="num">${esc(x.minutes)}</b> د</span>${x.perm ? ` <span class="chip info">${esc(x.perm)}</span>` : ''}`}</td>
+    <td class="num">${x.inT ? `${esc(x.inT)}${x.info ? '' : ` <span class="hint">(البداية ${esc(x.start)})</span>`}` : '—'}</td><td>${x.dup ? 'مسجّل سابقًا' : ''}</td></tr>`;
   modal('مراجعة تقرير حضوري', `<p style="margin:0"><b>${esc(fname)}</b> — حالات جديدة: <b class="num">${fresh.length}</b> (تأخر <b class="num">${lates}</b>، غياب <b class="num">${abs}</b>)${perms ? ` · استئذانات لا تُحسب ${perms}` : ''}${ev.length - fresh.length - perms ? ` · مسجّل سابقًا ${ev.length - fresh.length - perms}` : ''}</p>
     ${R.hol.length ? `<div class="notice-bar info">أيام اعتُبرت إجازة جماعية ولم تُحسب غيابًا: ${R.hol.map(d => esc(hij(d))).join('، ')}</div>` : ''}
     ${R.newT.length ? `<div class="notice-bar info">سيُضاف <b class="num">${R.newT.length}</b> موظفًا من الملف تلقائيًا (الاسم والسجل المدني والمسمى) لأنهم غير مسجلين في المنصة: ${R.newT.map(t => esc(t.name) + (t.title ? ` (${esc(t.title)})` : '')).join('، ')}. أضف جوالاتهم لاحقًا من «المعلمون والغياب» لإرسال المساءلات واتساب.</div>` : ''}
@@ -4734,7 +4733,7 @@ function hdReview(R, fname){
     let no = S.notices.reduce((m, x) => Math.max(m, parseInt(String(x.no || '').split('/')[0]) || 0), 0), nA = 0, nN = 0;
     for (const x of pick) {
       btn.textContent = `جارٍ الحفظ ${nA + 1} من ${pick.length}…`;
-      const note = x.type === 'غياب' ? 'من تقرير حضوري' : x.perm ? `${x.perm}، ووقت الحضور ${x.inT} — من تقرير حضوري` : `وقت الحضور ${x.inT} وبداية الدوام ${x.start} — من تقرير حضوري`;
+      const note = x.type === 'غياب' ? 'من تقرير حضوري' : x.perm ? `وقت الحضور ${x.inT} وبداية الدوام ${x.start}، و${x.perm} — من تقرير حضوري` : `وقت الحضور ${x.inT} وبداية الدوام ${x.start} — من تقرير حضوري`;
       const a = {teacherId:x.teacherId, type:x.type, date:x.date, minutes:x.minutes, note, inTime:x.inT || '', source:'hudhoori', createdAt:Date.now(), by:me.id};
       const aid = newId('absences'); if (!await put('absences/' + aid, a)) break; nA++;
       if (!issue) continue;
