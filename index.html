@@ -351,7 +351,7 @@ const MODE = T_ARG ? 'teacher' : hashArg('p') ? 'parent' : 'admin';
 document.documentElement.classList.toggle('portal', MODE !== 'admin');
 const KEY = T_ARG || hashArg('p');
 let token = store.get('mdr.token');
-const APP_VER = '4.21'; // ارفعه مع site/version.json في كل نشر
+const APP_VER = '4.22'; // ارفعه مع site/version.json في كل نشر
 const DEV = store.get('mdr.dev') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('mdr.dev', DEV);
 const devInfo = () => { const u = navigator.userAgent; return {device:DEV, deviceName:`${/iPhone|iPad/.test(u) ? 'آيفون' : /Android/.test(u) ? 'أندرويد' : 'كمبيوتر'} · ${/Edg/.test(u) ? 'Edge' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'متصفح'}`}; };
 const ERR = {
@@ -4628,12 +4628,12 @@ async function hdParse(file){
   const hi = rows.findIndex(r => r.some(x => String(x).trim() === 'السجل المدني') && r.some(x => String(x).includes('حالة التحضير')));
   if (hi < 0) throw new Error('لم أجد عناوين تقرير حضوري (السجل المدني، حالة التحضير). صدّر «تقرير الحضور والانصراف» من حضوري بصيغة Excel.');
   const H = rows[hi].map(x => String(x).trim()), ix = n => H.indexOf(n);
-  const c = {id:ix('السجل المدني'), name:ix('الإسم') >= 0 ? ix('الإسم') : ix('الاسم'), title:ix('المسمى الوظيفي'), date:ix('التاريخ'), st:ix('حالة التحضير'), inT:ix('توقيت الحضور'), perm:ix('الاستئذانات')};
+  const c = {id:ix('السجل المدني'), name:ix('الإسم') >= 0 ? ix('الإسم') : ix('الاسم'), title:ix('المسمى الوظيفي'), date:ix('التاريخ'), st:ix('حالة التحضير'), inT:ix('توقيت الحضور'), outT:ix('توقيت الإنصراف') >= 0 ? ix('توقيت الإنصراف') : ix('توقيت الانصراف'), perm:ix('الاستئذانات')};
   const recs = [];
   for (const r of rows.slice(hi + 1)) {
     const id = String(r[c.id] ?? '').trim(); if (!id || id === 'المجموع') continue;
     const iso = hdDate(r[c.date]); if (!iso) continue;
-    recs.push({nid:id.replace(/\D/g, ''), name:String(r[c.name] ?? '').trim(), title:String(r[c.title] ?? '').trim(), iso, st:String(r[c.st] ?? '').trim(), inT:c.inT >= 0 ? r[c.inT] : '', perm:c.perm >= 0 ? r[c.perm] : ''});
+    recs.push({nid:id.replace(/\D/g, ''), name:String(r[c.name] ?? '').trim(), title:String(r[c.title] ?? '').trim(), iso, st:String(r[c.st] ?? '').trim(), inT:c.inT >= 0 ? r[c.inT] : '', outT:c.outT >= 0 ? r[c.outT] : '', perm:c.perm >= 0 ? r[c.perm] : ''});
   }
   if (!recs.length) throw new Error('الملف لا يحتوي أسطر حضور.');
   return recs;
@@ -4641,7 +4641,7 @@ async function hdParse(file){
 function hdEvents(recs){
   const cfg = hdCfg(), byNid = new Map(), byName = new Map();
   for (const t of S.teachers) { const n = String(t.nid || '').replace(/\D/g, ''); if (n) byNid.set(n, t); byName.set(hdNorm(t.name), t); }
-  const cat = st => st === 'غياب' ? 'absent' : /اجاز|إجاز/.test(st) ? 'leave' : st === 'عطلة الأسبوع' ? 'weekend' : /^استئذان/.test(st) && !/خروج/.test(st) ? 'perm' : 'ok';
+  const cat = st => st === 'غياب' ? 'absent' : /اجاز|إجاز/.test(st) ? 'leave' : st === 'عطلة الأسبوع' ? 'weekend' : /^استئذان/.test(st) ? 'perm' : 'ok';
   // collective days: (almost) everyone absent → official holiday, not an absence
   const day = {}; for (const r of recs) { const k = cat(r.st); if (k === 'weekend') continue; const d = day[r.iso] ||= {n:0, a:0}; d.n++; if (k === 'absent') d.a++; }
   const hol = new Set(Object.entries(day).filter(([, v]) => v.n >= 3 && v.a / v.n >= 0.8).map(([d]) => d));
@@ -4654,8 +4654,9 @@ function hdEvents(recs){
     let ev = null;
     if (k === 'absent' && !hol.has(r.iso)) ev = {type:'غياب', minutes:'', inT:''};
     else if (k === 'perm') { // arrival permission: lateness still counts from the official start; the permission is only noted
-      const m = hdIn(r.inT), st = hdStart(r.iso, cfg), d = hdIn(r.perm), end = d ? hdMin(st) + d : null;
-      const pTxt = end != null ? `مسجّل استئذان في حضوري من ${st} إلى ${hdHHMM(end)}` : 'مسجّل استئذان في حضوري';
+      // Hudhoori gives only the permission's length, not when it started, so show just what the file says
+      const m = hdIn(r.inT), st = hdStart(r.iso, cfg), d = hdIn(r.perm), o = hdIn(r.outT);
+      const pTxt = `مسجّل ${r.st} في حضوري` + (d ? ` مدته ${hdHHMM(d)}` : '') + (o != null ? `، وقت الانصراف ${hdHHMM(o)}` : '');
       if (m != null && m > hdMin(st)) ev = {type:'تأخر صباحي', minutes:String(m - hdMin(st)), inT:hdHHMM(m), start:st, perm:pTxt};
     }
     else if (k === 'ok') {
