@@ -351,7 +351,7 @@ const MODE = T_ARG ? 'teacher' : hashArg('p') ? 'parent' : 'admin';
 document.documentElement.classList.toggle('portal', MODE !== 'admin');
 const KEY = T_ARG || hashArg('p');
 let token = store.get('mdr.token');
-const APP_VER = '4.14'; // ارفعه مع site/version.json في كل نشر
+const APP_VER = '4.16'; // ارفعه مع site/version.json في كل نشر
 const DEV = store.get('mdr.dev') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('mdr.dev', DEV);
 const devInfo = () => { const u = navigator.userAgent; return {device:DEV, deviceName:`${/iPhone|iPad/.test(u) ? 'آيفون' : /Android/.test(u) ? 'أندرويد' : 'كمبيوتر'} · ${/Edg/.test(u) ? 'Edge' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'متصفح'}`}; };
 const ERR = {
@@ -796,7 +796,7 @@ function vDash(){
   if (isAdmin() && new Date().getHours() >= 10) { const dt = dutyTomorrow(), n = Object.keys(dt.by).filter(teacher).length;
     if (n && !dutyRemDone(dt.date)) actions.unshift({t:'تذكير مناوبي الغد', m:`${n} معلمين عليهم المناوبة والإشراف ${dayName(dt.date)} ${hij(dt.date)} · رسالة جاهزة لكل معلم`, c:['info','تذكير'], act:'dutyRemind', id:''}); }
   const setupNeeded = !set().phone || !S.teachers.length;
-  return head('لوحة المتابعة', `${dayName(today)} ${hij(today)}`, (isAdmin() ? `<button class="btn pri" data-act="recAbs">تسجيل غياب أو تأخر</button><button class="btn" data-act="issue">إصدار مساءلة</button>` : '') + '<button class="btn" data-act="monthRep">التقرير الشهري</button>') + loadingNote() +
+  return head('لوحة المتابعة', `${dayName(today)} ${hij(today)}`, (isAdmin() ? `<button class="btn pri" data-act="recAbs">تسجيل غياب أو تأخر</button><button class="btn pri" data-act="hudhoori">رفع تقرير حضوري</button><button class="btn" data-act="issue">إصدار مساءلة</button>` : '') + '<button class="btn" data-act="monthRep">التقرير الشهري</button>') + loadingNote() +
   `<div class="kpis">
     <div class="kpi"><span class="v">${S.teachers.length}</span><span class="l">معلمًا في المدرسة</span></div>
     <div class="kpi ${absM.length?'warn':''}"><span class="v">${absM.length}</span><span class="l">غياب وتأخر هذا الشهر</span></div>
@@ -845,7 +845,7 @@ function vTeachers(){
         <button class="btn sm" data-act="recAbs" data-id="${t.id}">تسجيل غياب</button><button class="btn sm" data-act="visit" data-id="${t.id}">زيارة صفية</button><button class="btn sm" data-act="editTeacher" data-id="${t.id}">تعديل</button><button class="btn sm danger" data-act="delTeacher" data-id="${t.id}">حذف</button></td></tr>`;
   }).join('');
   return head('المعلمون والغياب', 'أسماء المعلمين وأرقام جوالاتهم وسجل الغياب والتأخر لكل معلم.',
-    (isAdmin() ? `<button class="btn pri" data-act="recAbs">تسجيل غياب أو تأخر</button><button class="btn" data-act="addTeacher">إضافة معلم</button><button class="btn" data-act="bulkTeachers">إضافة مجموعة</button><button class="btn" data-act="importTeachers">استيراد من Excel</button><button class="btn" data-act="leaveAdd">تسجيل إجازة أو استئذان</button><button class="btn" data-act="sendLinks">إرسال الروابط للجميع</button><button class="btn" data-act="pdfNew" data-id="teachers">PDF للتوقيع</button>` : '') + `<button class="btn" data-act="exportAbs">تنزيل سجل الغياب</button>`) + loadingNote() + leavesPanel() +
+    (isAdmin() ? `<button class="btn pri" data-act="recAbs">تسجيل غياب أو تأخر</button><button class="btn pri" data-act="hudhoori">رفع تقرير حضوري</button><button class="btn" data-act="addTeacher">إضافة معلم</button><button class="btn" data-act="bulkTeachers">إضافة مجموعة</button><button class="btn" data-act="importTeachers">استيراد من Excel</button><button class="btn" data-act="leaveAdd">تسجيل إجازة أو استئذان</button><button class="btn" data-act="sendLinks">إرسال الروابط للجميع</button><button class="btn" data-act="pdfNew" data-id="teachers">PDF للتوقيع</button>` : '') + `<button class="btn" data-act="exportAbs">تنزيل سجل الغياب</button>`) + loadingNote() + leavesPanel() +
     (S.teachers.length ? '<div class="notice-bar info">لكل معلم رابط خاص ثابت، تظهر فيه كل تعاميمه ومساءلاته. يكفي إرساله مرة واحدة، ثم تُبلَّغ المجموعة برسالة واحدة.</div>' : '') +
     (S.teachers.length ? `<div class="tablewrap"><table class="tbl"><thead><tr><th>المعلم</th><th>الجوال</th><th>غياب</th><th>تأخر وخروج</th><th>مساءلات</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
       : `<div class="empty">لا يوجد معلمون بعد. ${isAdmin() ? 'اضغط «إضافة مجموعة» والصق الأسماء والأرقام دفعة واحدة.' : ''}</div>`);
@@ -1534,9 +1534,9 @@ function vSched(){
     `<section class="panel"><div class="fg">
       <div class="f"><label for="schDate">التاريخ</label><input type="date" id="schDate" value="${esc(date)}"><span class="hint">${esc(hij(date))}</span></div>
       <div class="f"><label for="schDay">اليوم الدراسي</label><select id="schDay">${DAYS5.map((n,i) => `<option value="${i}" ${i === day ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
-      <div class="tools"><span class="chip info">رُصد ${done} من ${rows.length} حصة</span>${isAdmin() && rows.length ? '<button class="btn sm" data-act="allIn">الجميع دخل</button>' : ''}<span class="m" style="font-size:13px;color:var(--muted)">✓ دخل · ⏱ متأخر · ✗ لم يدخل · غ غائب. اضغط الرمز مرة أخرى لإلغائه.</span></div>
+      <div class="tools"><span class="chip info">رُصد ${done} من ${rows.length} حصة</span>${isAdmin() && rows.length ? '<button class="btn sm" data-act="allIn">الجميع دخل</button>' : ''}<span class="m" style="font-size:13px;color:var(--muted)">✓ دخل · ⏱ متأخر · ✗ لم يدخل · غ غائب (يُسجَّل في «المعلمون والغياب» ويُعمَّم على حصصه ذلك اليوم). الغياب والتأخر وعدم الدخول تفتح المساءلة جاهزة. اضغط الرمز مرة أخرى لإلغائه.</span></div>
       ${rows.length ? `<div class="tablewrap"><table class="tbl" style="min-width:640px"><thead><tr><th>الحصة</th><th>المعلم</th><th>الفصل</th><th>الرصد</th><th>الإجراء</th></tr></thead><tbody>${rows.map(e => { const m = L[e.id]?.s;
-        return `<tr><td class="num"><b>${esc(e.p)}</b></td><td>${esc(tName(e.tid))}</td><td>${esc(String(e.cls || '—').split(' - ')[0])}</td><td><div class="seg">${LMARK.map(([s,sym]) => `<button data-act="lmark" data-id="${e.id}" data-v="${s}" aria-pressed="${m === s}" title="${s}">${sym} ${s}</button>`).join('')}</div></td><td>${markAct(`lesson|${date}|${e.id}`, m === 'متأخر' || m === 'لم يدخل', 'lessonN', e.id)}</td></tr>`; }).join('')}</tbody></table></div>`
+        return `<tr><td class="num"><b>${esc(e.p)}</b></td><td>${esc(tName(e.tid))}</td><td>${esc(String(e.cls || '—').split(' - ')[0])}</td><td><div class="seg">${LMARK.map(([s,sym]) => `<button data-act="lmark" data-id="${e.id}" data-v="${s}" aria-pressed="${m === s}" title="${s}">${sym} ${s}</button>`).join('')}</div></td><td>${m === 'غائب' ? absAct(e.tid, date) : markAct(`lesson|${date}|${e.id}`, m === 'متأخر' || m === 'لم يدخل', 'lessonN', e.id)}</td></tr>`; }).join('')}</tbody></table></div>`
         : `<div class="empty">لا توجد حصص مسجلة يوم ${DAYS5[day]}. ابنِ الجدول من زر «الجدول السريع» بالضغط أو برفع ملف Excel، ويتكرر تلقائيًا طوال الفصل.</div>`}</section>
     ${subsPanel(date)}
     <section class="panel"><h3>سجل الالتزام — الفصل الدراسي</h3>
@@ -1590,10 +1590,32 @@ function dutyDoc(kind){ const date = UI.schDate || today(), day = UI.schDay ?? w
   if (kind === 'week') return `<div class="paper">${docHead('جدول المناوبة الأسبوعي', 'الصباح والفسحة والخروج', '', hij(today()))}<table><tr><th>اليوم</th>${DUTY.map(d => `<th>${d[1]}</th>`).join('')}</tr>${DAYS5.map((n,i) => `<tr><th>${n}</th>${DUTY.map(([k]) => `<td>${dutyOf(i, k).map(t => esc(tName(t))).join('<br>')}</td>`).join('')}</tr>`).join('')}</table><div class="sigs"><div class="s">مدير المدرسة: ${esc(principal())}<div></div></div></div></div>`;
   return `<div class="paper">${docHead('نموذج متابعة المناوبة اليومية', `اليوم: ${DAYS5[day]} — التاريخ: ${hij(date)}`, '', hij(today()))}${DUTY.map(([k,l]) => `<h4>${l}</h4><table><tr><th>المعلم</th><th style="width:22%">الرصد</th><th style="width:30%">ملاحظات</th><th style="width:18%">التوقيع</th></tr>${(dutyOf(day, k).length ? dutyOf(day, k) : ['']).map(t => `<tr><td>${t ? esc(tName(t)) : ''}</td><td>${esc(L[k + '_' + t]?.s || '')}</td><td></td><td></td></tr>`).join('')}</table>`).join('')}<div class="sigs"><div class="s">وكيل المدرسة<div></div></div><div class="s">مدير المدرسة: ${esc(principal())}<div></div></div></div></div>`; }
 
-function lmark(id, v){
+// رصد «غائب» يسجّل غياب اليوم في «المعلمون والغياب» ويعمّمه على حصص المعلم غير المرصودة ذلك اليوم،
+// ورصد «غائب» أو «متأخر» أو «لم يدخل» يفتح نموذج المساءلة جاهزًا (يبقى توقيع المُصدر فقط)
+const dayAbs = (tid, date) => S.absences.find(x => x.teacherId === tid && x.date === date && x.type === 'غياب');
+const dayAbsN = (tid, date) => { const a = dayAbs(tid, date); return (a && a.noticeId && S.notices.find(n => n.id === a.noticeId)) || S.notices.find(n => n.teacherId === tid && n.date === date && n.kind === 'غياب'); };
+function absAct(tid, date){ if (!isAdmin()) return ''; const n = dayAbsN(tid, date); return n ? `<button class="btn sm" data-act="viewNotice" data-id="${n.id}">مساءلة ${esc(n.no)}</button>` : `<button class="btn sm danger" data-act="absN" data-id="${esc(tid)}">إرسال مساءلة</button>`; }
+function absN(tid){ const date = UI.schDate || today(), a = dayAbs(tid, date); issueForm(tid, {type:'غياب', date, absenceId:a?.id}); }
+async function lmark(id, v){
   const date = UI.schDate || today(), e = S.schedule.find(x => x.id === id); if (!e) return;
-  const cur = (S.lessons.find(x => x.id === date) || {})[id];
-  save2('lessons', date, {[id]: cur?.s === v ? null : {s:v, t:e.tid}});
+  const L = S.lessons.find(x => x.id === date) || {}, cur = L[id], off = cur?.s === v;
+  if (v === 'غائب' && !off) {
+    const upd = {[id]: {s:'غائب', t:e.tid}};
+    S.schedule.filter(x => x.tid === e.tid && +x.day === +e.day && !L[x.id]?.s).forEach(x => upd[x.id] = {s:'غائب', t:e.tid});
+    if (!await save2('lessons', date, upd)) return;
+    let a = dayAbs(e.tid, date);
+    if (!a) { const aid = newId(), d = {teacherId:e.tid, type:'غياب', date, minutes:'', note:'رُصد من متابعة الحصص', auto:'lessons', createdAt:Date.now(), by:me.id};
+      if (!await put('absences/' + aid, d)) return; a = {...d, id:aid}; toast('سُجّل غياب ' + tName(e.tid) + ' في «المعلمون والغياب»'); }
+    if (isAdmin() && !dayAbsN(e.tid, date)) issueForm(e.tid, {type:'غياب', date, absenceId:a.id});
+    return;
+  }
+  if (!await save2('lessons', date, {[id]: off ? null : {s:v, t:e.tid}})) return;
+  // إلغاء «غائب» عن آخر حصة يحذف سجل الغياب التلقائي ما لم تصدر عنه مساءلة
+  if (cur?.s === 'غائب') {
+    const still = Object.entries(S.lessons.find(x => x.id === date) || {}).some(([k,x]) => k !== 'id' && x && x.s === 'غائب' && x.t === e.tid), a = dayAbs(e.tid, date);
+    if (!still && a && a.auto === 'lessons' && !a.noticeId) { try { await api(`/doc/absences/${a.id}`, {method:'DELETE'}); S.absences = S.absences.filter(x => x.id !== a.id); render(); toast('أُلغي غياب ' + tName(e.tid)); } catch(err){ toast(errMsg(err), 'bad'); } }
+  }
+  if (!off && isAdmin() && (v === 'متأخر' || v === 'لم يدخل') && !S.notices.find(n => n.lessonKey === `lesson|${date}|${id}`)) lessonN(id);
 }
 function allIn(){
   const date = UI.schDate || today(), day = UI.schDay ?? wdOf(date); const L = S.lessons.find(x => x.id === date) || {};
@@ -2446,7 +2468,7 @@ Object.assign(ACT, {
   delIncident: id => confirmBox('حذف مخالفة', 'ستُحذف المخالفة من سجل الطالب.', 'حذف', () => del('incidents/' + id)),
   lmark: (id, b) => lmark(id, b.dataset.v), allIn, addSlot: slotForm, fullSched,
   delSlot: id => confirmBox('حذف حصة', 'ستُحذف الحصة من الجدول الأسبوعي.', 'حذف', async () => { await del('schedule/' + id); }),
-  lessonNotice: id => issueForm(id, {type:'عدم دخول حصة'}), lessonN, dmark:(id, b) => dmark(id, b.dataset.v), dutyAll, dutyN, dutyPlan, dutyRemind, dutySheet: kind => printDoc(dutyDoc(kind)), visitBlank: () => printDoc(visitBlank()),
+  lessonNotice: id => issueForm(id, {type:'عدم دخول حصة'}), lessonN, absN, dmark:(id, b) => dmark(id, b.dataset.v), dutyAll, dutyN, dutyPlan, dutyRemind, dutySheet: kind => printDoc(dutyDoc(kind)), visitBlank: () => printDoc(visitBlank()),
   sheet: kind => { const tid = fval('shT'); if (kind !== 'day' && !tid) return toast('أضف معلمًا أولًا', 'bad'); printDoc(sheetDoc(kind, tid)); },
   visit: id => visitForm(id), viewVisit, printVisit: id => { const v = S.visits.find(x => x.id === id); if (v) printDoc(visitDoc(v)); },
   delVisit: id => confirmBox('حذف زيارة', 'ستُحذف الزيارة الصفية.', 'حذف', () => del('visits/' + id)),
@@ -4577,6 +4599,141 @@ function escalateForm(id){
   };
 }
 Object.assign(ACT, {escalate:escalateForm});
+/* ===================== رفع تقرير حضوري: التأخر الصباحي والغياب ثم المساءلات تلقائيًا =====================
+   المدير يرفع ملف Excel المصدَّر من «حضوري» (تقرير الحضور والانصراف). يُطابَق كل سطر بمعلم في المنصة
+   (بالسجل المدني ثم بالاسم)، ويُحسب التأخر من «توقيت الحضور» حسب تقويم الوزارة ١٤٤٨هـ:
+   صيفي ٦:١٥، شتوي ٦:٤٥ (٢٠٢٦-١١-٠٨ إلى ٢٠٢٧-٠٢-٠٧)، رمضان ٩:٤٥ (٢٠٢٧-٠٢-٠٨ إلى ٢٠٢٧-٠٢-٢٥).
+   أيام الإجازة الجماعية (غياب ٨٠٪ فأكثر في يوم واحد) لا تُحتسب غيابًا. ما سُجّل سابقًا لا يتكرر.
+   ثم تُسجَّل الحالات المحددة في «المعلمون والغياب»، وتصدر لكل حالة مساءلة موقّعة فيها وقت الحضور ودقائق التأخر. */
+const HD_DEF = {sum:'06:15', win:'06:45', wFrom:'2026-11-08', wTo:'2027-02-07', ram:'09:45', rFrom:'2027-02-08', rTo:'2027-02-25'};
+const hdCfg = () => { try { return {...HD_DEF, ...JSON.parse(localStorage.getItem('mdr.hdCfg') || '{}')}; } catch { return {...HD_DEF}; } };
+const hdMin = t => { const m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+function hdIn(v){ // check-in → minutes after midnight: "06:20", "6:20 ص", "06:20:31" or an Excel day fraction
+  if (v === '' || v == null) return null;
+  if (typeof v === 'number') return v > 0 && v < 1 ? Math.round(v * 1440) : null;
+  const m = String(v).match(/(\d{1,2}):(\d{2})/); if (!m) return null; let h = +m[1]; if (/م|PM/i.test(String(v)) && h < 12) h += 12; return h * 60 + (+m[2]);
+}
+const hdHHMM = m => `${z(Math.floor(m / 60))}:${z(m % 60)}`;
+function hdStart(iso, c){ c = c || hdCfg(); if (iso >= c.rFrom && iso <= c.rTo) return c.ram; if (iso >= c.wFrom && iso <= c.wTo) return c.win; return c.sum; }
+function hdDate(v){ // Hudhoori dates: "الأحد 01-10-2026", "01/10/2026", "2026-10-01" or an Excel serial
+  if (typeof v === 'number' && v > 30000) { const d = new Date(Math.round((v - 25569) * 864e5)); return d.toISOString().slice(0, 10); }
+  const s = String(v || '').trim(); let m = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/); if (m) return `${m[1]}-${z(+m[2])}-${z(+m[3])}`;
+  m = s.match(/(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})\s*$/); if (!m) return null; let y = +m[3]; if (y < 100) y += 2000; return `${y}-${z(+m[2])}-${z(+m[1])}`;
+}
+const hdNorm = s => String(s || '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^ء-ي\s]/g, '').replace(/\s+/g, ' ').trim();
+async function hdParse(file){
+  const X = await loadXlsx(); const wb = X.read(await file.arrayBuffer(), {type:'array'});
+  const rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true, defval:''});
+  const hi = rows.findIndex(r => r.some(x => String(x).trim() === 'السجل المدني') && r.some(x => String(x).includes('حالة التحضير')));
+  if (hi < 0) throw new Error('لم أجد عناوين تقرير حضوري (السجل المدني، حالة التحضير). صدّر «تقرير الحضور والانصراف» من حضوري بصيغة Excel.');
+  const H = rows[hi].map(x => String(x).trim()), ix = n => H.indexOf(n);
+  const c = {id:ix('السجل المدني'), name:ix('الإسم') >= 0 ? ix('الإسم') : ix('الاسم'), title:ix('المسمى الوظيفي'), date:ix('التاريخ'), st:ix('حالة التحضير'), inT:ix('توقيت الحضور')};
+  const recs = [];
+  for (const r of rows.slice(hi + 1)) {
+    const id = String(r[c.id] ?? '').trim(); if (!id || id === 'المجموع') continue;
+    const iso = hdDate(r[c.date]); if (!iso) continue;
+    recs.push({nid:id.replace(/\D/g, ''), name:String(r[c.name] ?? '').trim(), title:String(r[c.title] ?? '').trim(), iso, st:String(r[c.st] ?? '').trim(), inT:c.inT >= 0 ? r[c.inT] : ''});
+  }
+  if (!recs.length) throw new Error('الملف لا يحتوي أسطر حضور.');
+  return recs;
+}
+function hdEvents(recs){
+  const cfg = hdCfg(), byNid = new Map(), byName = new Map();
+  for (const t of S.teachers) { const n = String(t.nid || '').replace(/\D/g, ''); if (n) byNid.set(n, t); byName.set(hdNorm(t.name), t); }
+  const cat = st => st === 'غياب' ? 'absent' : /اجاز|إجاز/.test(st) ? 'leave' : st === 'عطلة الأسبوع' ? 'weekend' : 'ok';
+  // collective days: (almost) everyone absent → official holiday, not an absence
+  const day = {}; for (const r of recs) { const k = cat(r.st); if (k === 'weekend') continue; const d = day[r.iso] ||= {n:0, a:0}; d.n++; if (k === 'absent') d.a++; }
+  const hol = new Set(Object.entries(day).filter(([, v]) => v.n >= 3 && v.a / v.n >= 0.8).map(([d]) => d));
+  const have = new Set(S.absences.map(a => `${a.teacherId}|${a.date}|${a.type}`));
+  const out = [], unmatched = new Map(), nidFix = new Map();
+  for (const r of recs) {
+    const k = cat(r.st); if (k === 'leave' || k === 'weekend') continue;
+    let t = byNid.get(r.nid);
+    if (!t) { t = byName.get(hdNorm(r.name)); if (t && r.nid && !t.nid) nidFix.set(t.id, r.nid); }
+    let ev = null;
+    if (k === 'absent' && !hol.has(r.iso)) ev = {type:'غياب', minutes:'', inT:''};
+    else if (k === 'ok') {
+      const m = hdIn(r.inT), st = hdStart(r.iso, cfg);
+      if (m != null && m > hdMin(st)) ev = {type:'تأخر صباحي', minutes:String(m - hdMin(st)), inT:hdHHMM(m), start:st};
+    }
+    if (!ev) continue;
+    if (!t) { if (!/معلم/.test(r.title) && r.title) continue; unmatched.set(r.nid || r.name, r.name); continue; }
+    out.push({...ev, teacherId:t.id, date:r.iso, dup:have.has(`${t.id}|${r.iso}|${ev.type}`)});
+  }
+  out.sort((a, b) => a.date.localeCompare(b.date) || tName(a.teacherId).localeCompare(tName(b.teacherId), 'ar'));
+  return {events:out, unmatched:[...unmatched.values()], nidFix, hol:[...hol].sort()};
+}
+function hdCfgForm(){
+  const c = hdCfg();
+  modal('أوقات بداية الدوام (حساب التأخر)', `<div class="fg">
+    <div class="f"><label for="h_sum">الصيفي</label><input id="h_sum" type="time" value="${c.sum}"></div>
+    <div class="f"><label for="h_win">الشتوي</label><input id="h_win" type="time" value="${c.win}"></div>
+    <div class="f"><label for="h_wf">الشتوي من</label><input id="h_wf" type="date" value="${c.wFrom}"></div>
+    <div class="f"><label for="h_wt">الشتوي إلى</label><input id="h_wt" type="date" value="${c.wTo}"></div>
+    <div class="f"><label for="h_ram">رمضان</label><input id="h_ram" type="time" value="${c.ram}"></div>
+    <div class="f"><label for="h_rf">رمضان من</label><input id="h_rf" type="date" value="${c.rFrom}"></div>
+    <div class="f"><label for="h_rt">رمضان إلى</label><input id="h_rt" type="date" value="${c.rTo}"></div></div>
+    <p class="hint">من يحضر بعد وقت البداية يُحسب متأخرًا. القيم الافتراضية من تقويم الوزارة للعام ١٤٤٨هـ.</p>`,
+    `<button class="btn pri" id="ok">حفظ</button><button class="btn" id="h_def">القيم الافتراضية</button><button class="btn" data-act="close">إلغاء</button>`);
+  $('#h_def').onclick = () => { try { localStorage.removeItem('mdr.hdCfg'); } catch {} closeModal(); toast('رجعت أوقات تقويم الوزارة'); };
+  $('#ok').onclick = () => { const v = {sum:fval('h_sum'), win:fval('h_win'), wFrom:fval('h_wf'), wTo:fval('h_wt'), ram:fval('h_ram'), rFrom:fval('h_rf'), rTo:fval('h_rt')};
+    try { localStorage.setItem('mdr.hdCfg', JSON.stringify(v)); } catch {} closeModal(); toast('حُفظت الأوقات'); };
+}
+function hudhooriForm(){
+  if (!S.teachers.length) return toast('أضف المعلمين أولًا', 'bad');
+  modal('رفع تقرير حضوري', `<p style="margin:0">صدّر من «حضوري» تقرير <b>الحضور والانصراف</b> بصيغة Excel ثم ارفعه هنا. تُحسب الحالات تلقائيًا وتراجعها قبل الحفظ.</p>
+    <div class="f full"><label for="h_file">ملف Excel من حضوري</label><input id="h_file" type="file" accept=".xlsx,.xls"></div>
+    <p class="hint">بداية الدوام: الصيفي ${esc(hdCfg().sum)}، الشتوي ${esc(hdCfg().win)}، رمضان ${esc(hdCfg().ram)}. <button type="button" class="btn sm" data-act="hdCfg">تعديل الأوقات</button></p>`,
+    `<button class="btn" data-act="close">إلغاء</button>`);
+  $('#h_file').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    let recs; try { recs = await hdParse(f); } catch (err) { return toast(err.message || 'تعذّرت قراءة الملف', 'bad'); }
+    hdReview(hdEvents(recs), f.name);
+  };
+}
+function hdReview(R, fname){
+  const ev = R.events, fresh = ev.filter(x => !x.dup), lates = fresh.filter(x => x.type === 'تأخر صباحي').length, abs = fresh.length - lates;
+  const row = (x, i) => `<tr${x.dup ? ' style="opacity:.55"' : ''}><td><input type="checkbox" class="hd_ck" data-i="${i}" ${x.dup ? 'disabled' : 'checked'} aria-label="تحديد"></td>
+    <td>${esc(tName(x.teacherId))}</td><td>${esc(dayName(x.date))} ${esc(hij(x.date))}</td>
+    <td>${x.type === 'غياب' ? '<span class="chip bad">غياب</span>' : `<span class="chip warn">تأخر <b class="num">${esc(x.minutes)}</b> د</span>`}</td>
+    <td class="num">${x.inT ? `${esc(x.inT)} <span class="hint">(البداية ${esc(x.start)})</span>` : '—'}</td><td>${x.dup ? 'مسجّل سابقًا' : ''}</td></tr>`;
+  modal('مراجعة تقرير حضوري', `<p style="margin:0"><b>${esc(fname)}</b> — حالات جديدة: <b class="num">${fresh.length}</b> (تأخر <b class="num">${lates}</b>، غياب <b class="num">${abs}</b>)${ev.length > fresh.length ? ` · مسجّل سابقًا ${ev.length - fresh.length}` : ''}</p>
+    ${R.hol.length ? `<div class="notice-bar info">أيام اعتُبرت إجازة جماعية ولم تُحسب غيابًا: ${R.hol.map(d => esc(hij(d))).join('، ')}</div>` : ''}
+    ${R.unmatched.length ? `<div class="notice-bar warn">لم أجد هؤلاء في قائمة المعلمين فلم تُحسب حالاتهم: ${R.unmatched.map(esc).join('، ')}. أضفهم أو اكتب سجلهم المدني في بطاقاتهم ثم ارفع الملف مرة ثانية.</div>` : ''}
+    ${ev.length ? `<div class="tablewrap" style="max-height:46vh;overflow:auto"><table class="tbl"><thead><tr><th><input type="checkbox" id="hd_all" checked aria-label="تحديد الكل"></th><th>المعلم</th><th>اليوم</th><th>الحالة</th><th>وقت الحضور</th><th></th></tr></thead><tbody>${ev.map(row).join('')}</tbody></table></div>` : '<p class="hint">لا توجد حالات تأخر أو غياب في هذا الملف.</p>'}
+    ${fresh.length ? `<label class="check f full"><input type="checkbox" id="hd_issue" checked> إصدار مساءلة لكل حالة محددة (تُكتب فيها مدة التأخر ووقت الحضور)</label>
+    <div id="hd_sig">${byField('n_by', 'المُصدر')}${sigField('sig_p', 'توقيع المُصدر (مرة واحدة لكل المساءلات)', '')}</div>` : ''}`,
+    fresh.length ? `<button class="btn pri" id="ok">تسجيل الحالات وإصدار المساءلات</button><button class="btn" data-act="close">إلغاء</button>` : `<button class="btn" data-act="close">إغلاق</button>`, true);
+  if (!fresh.length) return;
+  requestAnimationFrame(() => mountSig('sig_p'));
+  $('#hd_all').onchange = e => document.querySelectorAll('.hd_ck:not(:disabled)').forEach(c => c.checked = e.target.checked);
+  const syncIssue = () => { $('#hd_sig').hidden = !$('#hd_issue').checked; $('#ok').textContent = $('#hd_issue').checked ? 'تسجيل الحالات وإصدار المساءلات' : 'تسجيل الحالات فقط'; };
+  $('#hd_issue').onchange = syncIssue;
+  $('#ok').onclick = async () => {
+    const pick = [...document.querySelectorAll('.hd_ck:checked')].map(c => ev[+c.dataset.i]).filter(x => x && !x.dup);
+    if (!pick.length) return toast('حدد حالة واحدة على الأقل', 'bad');
+    const issue = $('#hd_issue').checked; let who = null, sig = null;
+    if (issue) { who = byPick('n_by'); if (!who) return; sig = pads.sig_p?.data(); if (!sig) return toast('وقّع في المربع قبل الإصدار', 'bad'); }
+    const btn = $('#ok'); btn.disabled = true;
+    for (const [tid, nid] of R.nidFix) await put('teachers/' + tid, {nid}, true); // remember the civil ID matched by name
+    const y = (set().year || '1448').replace(/\D/g, '') || '1448';
+    let no = S.notices.reduce((m, x) => Math.max(m, parseInt(String(x.no || '').split('/')[0]) || 0), 0), nA = 0, nN = 0;
+    for (const x of pick) {
+      btn.textContent = `جارٍ الحفظ ${nA + 1} من ${pick.length}…`;
+      const note = x.type === 'غياب' ? 'من تقرير حضوري' : `وقت الحضور ${x.inT} وبداية الدوام ${x.start} — من تقرير حضوري`;
+      const a = {teacherId:x.teacherId, type:x.type, date:x.date, minutes:x.minutes, note, inTime:x.inT || '', source:'hudhoori', createdAt:Date.now(), by:me.id};
+      const aid = newId('absences'); if (!await put('absences/' + aid, a)) break; nA++;
+      if (!issue) continue;
+      const n = {no:`${++no}/${y}`, teacherId:x.teacherId, kind:x.type, rows:[], date:x.date, issued:today(), minutes:x.minutes, period:'', lessonKey:null, note,
+        status:'issued', byRole:who.role, byName:who.name, principalSig:{img:sig, name:who.name, at:Date.now(), by:me.id}, attachments:[], createdAt:Date.now(), by:me.id, absenceId:aid, source:'hudhoori'};
+      const nid = newId('notices'); if (!await put('notices/' + nid, n)) break; nN++;
+      await put('absences/' + aid, {noticeId:nid}, true);
+    }
+    closeModal(); toast(issue ? `سُجّلت ${nA} حالة وصدرت ${nN} مساءلة` : `سُجّلت ${nA} حالة`);
+    if (issue && nN) go('notices'); else render(true);
+  };
+}
+Object.assign(ACT, {hudhoori:hudhooriForm, hdCfg:hdCfgForm});
 boot();
 })();
 </script>
