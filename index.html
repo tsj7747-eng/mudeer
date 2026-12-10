@@ -351,7 +351,7 @@ const MODE = T_ARG ? 'teacher' : hashArg('p') ? 'parent' : 'admin';
 document.documentElement.classList.toggle('portal', MODE !== 'admin');
 const KEY = T_ARG || hashArg('p');
 let token = store.get('mdr.token');
-const APP_VER = '4.23'; // ارفعه مع site/version.json في كل نشر
+const APP_VER = '4.24'; // ارفعه مع site/version.json في كل نشر
 const DEV = store.get('mdr.dev') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('mdr.dev', DEV);
 const devInfo = () => { const u = navigator.userAgent; return {device:DEV, deviceName:`${/iPhone|iPad/.test(u) ? 'آيفون' : /Android/.test(u) ? 'أندرويد' : 'كمبيوتر'} · ${/Edg/.test(u) ? 'Edge' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'متصفح'}`}; };
 const ERR = {
@@ -577,13 +577,14 @@ const sigRow = (role, name, s) => `<div class="sigrow"><div>${esc(role)}: <b>${e
 
 /* ---------- notices (مساءلات) ---------- */
 const EXIT_KIND = 'الخروج من المدرسة دون إذن';
+const AUTO_KIND = 'عدم تسجيل الانصراف'; // تنبيه: حضوري أخرجه «انصراف تلقائي» لأنه لم يبصم خروجًا
 const BY = {'مدير المدرسة':() => [principal(), set().phone], 'وكيل المدرسة':() => [set().deputy, set().deputyPhone]};
 const byName = r => BY[r || 'مدير المدرسة']()[0] || '';
 const byField = (id, label) => `<div class="f"><label for="${id}">${label}</label><select id="${id}">${Object.keys(BY).map(r => `<option value="${r}">${r}: ${esc(byName(r) || '—')}</option>`).join('')}</select></div>`;
 const byPick = id => { const r = fval(id); if (byName(r)) return {role:r, name:byName(r)}; toast('أضف اسم الوكيل من الإعدادات أولًا', 'bad'); return null; };
 const nNote = n => String(n.note || '').replace(/،\s*ومسجّل .*?(?=\s—\s|$)/, ''); // the Hudhoori permission is for the principal only
 const nPerm = n => n.permInfo || (String(n.note || '').match(/ومسجّل (.*?)(?=\s—\s|$)/) || [])[1] || '';
-const KINDS = ['غياب','تأخر صباحي','خروج قبل نهاية الدوام',EXIT_KIND,'عدم دخول حصة','التأخر عن الحصة','ترك الطلاب دون إشراف','عدم تسليم الخطط أو الرصد','الإخلال بالمناوبة','مخالفة إدارية أخرى'];
+const KINDS = ['غياب','تأخر صباحي','خروج قبل نهاية الدوام',EXIT_KIND,AUTO_KIND,'عدم دخول حصة','التأخر عن الحصة','ترك الطلاب دون إشراف','عدم تسليم الخطط أو الرصد','الإخلال بالمناوبة','مخالفة إدارية أخرى'];
 const byPeriod = k => /حصة/.test(k);
 const DECISIONS = {
   accept_leave: 'قبول العذر، ويُحتسب من رصيد الإجازة الاضطرارية',
@@ -591,7 +592,10 @@ const DECISIONS = {
   reject: 'عدم قبول العذر، ويُحسم عليه وفق النظام'
 };
 const EXIT_DEC = {accept_leave:'يُقبل عذره، ويُحتسب الخروج استئذانًا من رصيد الاستئذان.', accept:'يُقبل عذره بموجب المرفق (مراجعة طبية / ظرف طارئ)، ويُحتسب استئذانًا.', reject:'لا يُقبل عذره، ويُحسم عليه وقت الخروج وفق الأنظمة والتعليمات.'};
-const decOf = n => n.kind === EXIT_KIND ? EXIT_DEC : DECISIONS;
+const AUTO_DEC = {accept:'يُقبل عذره (خلل في الجهاز أو التطبيق)، ويُحفظ التنبيه.', reject:'يُكتفى بالتنبيه، ويلتزم بإثبات الانصراف في حضوري مستقبلًا، وعند التكرار تُتخذ الإجراءات النظامية.'};
+const decOf = n => n.kind === EXIT_KIND ? EXIT_DEC : n.kind === AUTO_KIND ? AUTO_DEC : DECISIONS;
+const nWord = n => n.kind === AUTO_KIND ? 'تنبيه' : 'مساءلة';
+const nDays = k => k === 1 ? 'يوم واحد' : k === 2 ? 'يومان' : k <= 10 ? `${k} أيام` : `${k} يومًا`;
 const optBox = (on, txt) => `<div class="opt"><span class="box">${on ? '✓' : ''}</span><span>${esc(txt)}</span></div>`;
 function exitDoc(n){ const t = teacher(n.teacherId) || {name:n.teacherName}; const rows = n.rows?.length ? n.rows : [{date:n.date}]; const has = (n.attachments || []).length > 0;
   return `<div class="paper">${docHead('نموذج مساءلة عن الخروج من المدرسة دون إذن', 'مغادرة المعلم مقر العمل بعد إثبات الحضور', n.no, hij(n.issued))}
@@ -677,8 +681,24 @@ const nOverdue = n => n.status === 'issued' && workDays(n.issued || n.date, toda
 const NOREPLY = 'لم يقدّم المعلم إفادته خلال المهلة النظامية (ثلاثة أيام عمل)، فيُعدّ ذلك إقرارًا بعدم وجود عذر، ويُحسم عليه وفق النظام.';
 const escSec = n => n.decision !== 'noreply' ? '' : `${optBox(true, NOREPLY)}${n.warn ? `<h4>لفت نظر</h4><p>المكرم الأستاذ/ <b>${esc(teacher(n.teacherId)?.name || n.teacherName || '')}</b> وفقه الله، نظرًا لـ${esc(n.kind)} يوم ${esc(dayName(n.date))} ${esc(hij(n.date))} وعدم تقديمكم إفادة خلال المهلة النظامية، نلفت نظركم إلى ضرورة الالتزام بالأنظمة والتعليمات، وسيُودع هذا اللفت في ملفكم، ونأمل عدم تكراره.</p>` : ''}`;
 const nStatus = n => n.status === 'closed' ? ['ok', n.decision === 'noreply' ? 'مغلقة · انتهت المهلة دون رد' : 'مغلقة · صدر القرار'] : nOverdue(n) ? ['bad','انتهت المهلة دون رد'] : n.status === 'replied' ? ['info','بانتظار قرار المدير'] : ['warn','بانتظار رد المعلم'];
+function autoDoc(n){ const t = teacher(n.teacherId) || {name:n.teacherName}; const rows = n.rows?.length ? n.rows : [{date:n.date}];
+  return `<div class="paper">${docHead('تنبيه', 'عدم إثبات الانصراف في نظام حضوري', n.no, hij(n.issued))}
+  <h4>أولًا: بيانات الموظف</h4><table><tr><th>الاسم</th><td>${esc(t.name)}</td><th>التخصص</th><td>${esc(t.specialty||'—')}</td></tr><tr><th>السجل المدني</th><td class="num">${esc(t.nid||'—')}</td><th>الجوال</th><td class="ltr">${esc(t.phone||'—')}</td></tr></table>
+  <h4>ثانيًا: التنبيه</h4><p>المكرم الأستاذ/ <b>${esc(t.name)}</b> &nbsp; وفقه الله<br>السلام عليكم ورحمة الله وبركاته، وبعد:</p>
+  <p>تبيّن من تقرير الحضور والانصراف (حضوري) عدم إثباتكم الانصراف في الأيام الآتية، فسجّل النظام «انصرافًا تلقائيًا»:</p>
+  <table><tr><th>م</th><th>اليوم</th><th>التاريخ</th><th>وقت الحضور</th></tr>${rows.map((r, i) => `<tr><td class="num">${i + 1}</td><td>${esc(dayName(r.date))}</td><td>${esc(hij(r.date))}</td><td class="num">${esc(r.in || '—')}</td></tr>`).join('')}</table>
+  <p>ونؤكد على ضرورة إثبات الانصراف في حضوري يوميًا عند نهاية الدوام الرسمي، وعند التكرار تُتخذ الإجراءات النظامية. ونأمل إيضاح السبب خلال ثلاثة أيام عمل من تاريخه.</p>
+  ${sigRow(n.byRole || 'مدير المدرسة', n.byName || principal(), n.principalSig)}
+  <h4>ثالثًا: إفادة الموظف</h4>
+  ${n.reply ? `<p style="white-space:pre-wrap">${esc(n.reply)}</p>` : '<p class="pend">لم يرد بعد.</p>'}
+  ${sigRow('الموظف', n.teacherSig?.name || t.name, n.teacherSig)}
+  <h4>رابعًا: قرار ${esc(n.decRole || 'مدير المدرسة')}</h4>
+  ${Object.entries(AUTO_DEC).map(([k,v]) => optBox(n.decision === k, v)).join('')}${escSec(n)}${n.decisionNote ? `<p>ملاحظة: ${esc(n.decisionNote)}</p>` : ''}
+  ${sigRow(n.decRole || 'مدير المدرسة', n.decName || principal(), n.decisionSig)}
+  <div class="foot">تنبيه موقّع إلكترونيًا عبر منصة المدير — ${esc(school())}. أُصدر في ${esc(stamp(n.createdAt))}.</div></div>`; }
 function noticeDoc(n){
   if (n.kind === EXIT_KIND) return exitDoc(n);
+  if (n.kind === AUTO_KIND) return autoDoc(n);
   const t = teacher(n.teacherId) || {name:n.teacherName};
   return `<div class="paper">${docHead('نموذج مساءلة', 'عن ' + n.kind, n.no, hij(n.issued))}
   <h4>أولًا: بيانات المعلم</h4>
@@ -701,7 +721,7 @@ function noticeDoc(n){
 }
 function noticeMsg(n){
   const t = teacher(n.teacherId) || {};
-  return `المكرم الأستاذ/ ${t.name||''}\nالسلام عليكم ورحمة الله وبركاته\nصدرت لكم مساءلة رقم ${n.no} عن ${n.kind} يوم ${dayName(n.date)} ${hij(n.date)}.\nنأمل فتح الرابط التالي للاطلاع وكتابة الإفادة والتوقيع إلكترونيًا خلال ثلاثة أيام عمل:\n${tLink(t, 'n-' + n.id)}\n${n.byRole || 'مدير المدرسة'}: ${n.byName || principal()}${(set().schoolWa || BY[n.byRole || 'مدير المدرسة']()[1]) ? ' — ' + (set().schoolWa || BY[n.byRole || 'مدير المدرسة']()[1]) : ''}`;
+  return `المكرم الأستاذ/ ${t.name||''}\nالسلام عليكم ورحمة الله وبركاته\nصدر لكم ${n.kind === AUTO_KIND ? `تنبيه رقم ${n.no} عن عدم إثبات الانصراف في حضوري (${nDays(n.rows?.length || 1)})` : `مساءلة رقم ${n.no} عن ${n.kind} يوم ${dayName(n.date)} ${hij(n.date)}`}.\nنأمل فتح الرابط التالي للاطلاع وكتابة الإفادة والتوقيع إلكترونيًا خلال ثلاثة أيام عمل:\n${tLink(t, 'n-' + n.id)}\n${n.byRole || 'مدير المدرسة'}: ${n.byName || principal()}${(set().schoolWa || BY[n.byRole || 'مدير المدرسة']()[1]) ? ' — ' + (set().schoolWa || BY[n.byRole || 'مدير المدرسة']()[1]) : ''}`;
 }
 
 /* ---------- parents ---------- */
@@ -2612,7 +2632,7 @@ function renderTeacher(){
   const pend = ns.filter(n => n.status === 'issued').length + ex.filter(e => !e.recv || !e.ret).length + ((ck.rows.length || ck.obs.length) && !S.ctrlsigns.length ? 1 : 0) + S.records.filter(r => !S.recsigns.some(x => x.recordId === r.id && x.teacherId === t.id)).length + S.subs.filter(x => !x.ack && x.date >= isoDay()).length;
   $('#gateRoot').innerHTML = `<div class="portal">${portalHead('الأستاذ/ ' + t.name, esc(t.specialty || ''))}
     ${pend ? `<div class="notice-bar">لديك ${pend} ${pend === 1 ? 'إجراء ينتظر' : 'إجراءات تنتظر'} توقيعك.</div>` : '<div class="done">لا يوجد ما ينتظر توقيعك. شكرًا لك.</div>'}
-    ${!tShow('n') ? '' : `<section class="panel"><h3>المساءلات</h3>${ns.length ? `<div class="list">${ns.map(n => { const [c,l] = nStatus(n); return `<div class="row"><div><div class="t">مساءلة رقم <span class="num">${esc(n.no)}</span> · ${esc(n.kind)}</div><div class="m">${esc(dayName(n.date))} ${esc(hij(n.date))}${n.decision ? ' · القرار: ' + esc(decOf(n)[n.decision]) : ''}</div></div><div class="tools"><span class="chip ${c}">${l}</span>${n.status === 'issued' ? `<button class="btn sm pri" data-act="reply" data-id="${n.id}">كتابة الإفادة والتوقيع</button>` : ''}<button class="btn sm" data-act="viewNotice" data-id="${n.id}">عرض</button></div></div>`; }).join('')}</div>` : '<div class="empty">لا توجد مساءلات عليك.</div>'}</section>`}
+    ${!tShow('n') ? '' : `<section class="panel"><h3>المساءلات</h3>${ns.length ? `<div class="list">${ns.map(n => { const [c,l] = nStatus(n); return `<div class="row"><div><div class="t">${nWord(n)} رقم <span class="num">${esc(n.no)}</span> · ${esc(n.kind)}</div><div class="m">${esc(dayName(n.date))} ${esc(hij(n.date))}${n.decision ? ' · القرار: ' + esc(decOf(n)[n.decision]) : ''}</div></div><div class="tools"><span class="chip ${c}">${l}</span>${n.status === 'issued' ? `<button class="btn sm pri" data-act="reply" data-id="${n.id}">كتابة الإفادة والتوقيع</button>` : ''}<button class="btn sm" data-act="viewNotice" data-id="${n.id}">عرض</button></div></div>`; }).join('')}</div>` : '<div class="empty">لا توجد مساءلات عليك.</div>'}</section>`}
     ${tShow('sub') ? teacherSubsPanel() : ''}
     ${tShow('init') ? teacherInitPanel() : ''}
     ${S.scope ? '' : teacherLeavePanel()}
@@ -4643,18 +4663,22 @@ async function hdParse(file){
 function hdEvents(recs){
   const cfg = hdCfg(), byNid = new Map(), byName = new Map();
   for (const t of S.teachers) { const n = String(t.nid || '').replace(/\D/g, ''); if (n) byNid.set(n, t); byName.set(hdNorm(t.name), t); }
-  const cat = st => st === 'غياب' ? 'absent' : /اجاز|إجاز/.test(st) ? 'leave' : st === 'عطلة الأسبوع' ? 'weekend' : /^استئذان/.test(st) ? 'perm' : 'ok';
+  const cat = st => st === 'غياب' || /^(ا|إ)جازة سنوية/.test(st) ? 'absent' : /اجاز|إجاز/.test(st) ? 'leave' : st === 'عطلة الأسبوع' ? 'weekend' : /^استئذان/.test(st) ? 'perm' : 'ok';
   // collective days: (almost) everyone absent → official holiday, not an absence
   const day = {}; for (const r of recs) { const k = cat(r.st); if (k === 'weekend') continue; const d = day[r.iso] ||= {n:0, a:0}; d.n++; if (k === 'absent') d.a++; }
   const hol = new Set(Object.entries(day).filter(([, v]) => v.n >= 3 && v.a / v.n >= 0.8).map(([d]) => d));
   const have = new Set(S.absences.map(a => `${a.teacherId}|${a.date}|${a.type}`));
-  const out = [], newT = new Map(), nidFix = new Map();
+  const out = [], newT = new Map(), nidFix = new Map(), auto = [];
+  const newOf = r => { const emp = /مدير|وكيل/.test(r.title) ? 'lead' : !r.title || /معلم/.test(r.title) ? 'perm' : 'admin';
+    const k = r.nid || hdNorm(r.name); if (!newT.has(k)) newT.set(k, {tmp:'new:' + k, name:r.name, nid:r.nid, title:r.title, emp}); return {id:newT.get(k).tmp}; };
   for (const r of recs) {
     const k = cat(r.st); if (k === 'leave' || k === 'weekend') continue;
     let t = byNid.get(r.nid);
     if (!t) { t = byName.get(hdNorm(r.name)); if (t && r.nid && !t.nid) nidFix.set(t.id, r.nid); }
     let ev = null;
-    if (k === 'absent' && !hol.has(r.iso)) ev = {type:'غياب', minutes:'', inT:''};
+    if (r.st === 'انصراف تلقائي') { // no check-out punch: a تنبيه (one per employee, all his days), lateness still checked below
+      const m = hdIn(r.inT); auto.push({tid:() => t, r, inT:m != null ? hdHHMM(m) : ''}); }
+    if (k === 'absent' && !hol.has(r.iso)) ev = {type:'غياب', minutes:'', inT:'', ...(r.st !== 'غياب' ? {stNote:`مسجّل «${r.st}» في حضوري`} : {})};
     else if (k === 'perm') { // arrival permission: lateness still counts from the official start; the permission is only noted
       // Hudhoori gives only the permission's length, not when it started, so show just what the file says
       const m = hdIn(r.inT), st = hdStart(r.iso, cfg), d = hdIn(r.perm), o = hdIn(r.outT);
@@ -4666,11 +4690,14 @@ function hdEvents(recs){
       if (m != null && m > hdMin(st)) ev = {type:'تأخر صباحي', minutes:String(m - hdMin(st)), inT:hdHHMM(m), start:st};
     }
     if (!ev) continue;
-    if (!t) { // every employee in the file (teachers and administrative staff), like Hudhoori itself
-      const emp = /مدير|وكيل/.test(r.title) ? 'lead' : !r.title || /معلم/.test(r.title) ? 'perm' : 'admin';
-      const k = r.nid || hdNorm(r.name); if (!newT.has(k)) newT.set(k, {tmp:'new:' + k, name:r.name, nid:r.nid, title:r.title, emp}); t = {id:newT.get(k).tmp}; }
+    if (!t) t = newOf(r); // every employee in the file (teachers and administrative staff), like Hudhoori itself
     out.push({...ev, teacherId:t.id, date:r.iso, dup:!ev.info && have.has(`${t.id}|${r.iso}|${ev.type}`)});
   }
+  // auto check-out days grouped per employee; days already in an earlier تنبيه are skipped
+  const seen = new Set(S.notices.filter(n => n.kind === AUTO_KIND).flatMap(n => (n.rows || []).map(x => `${n.teacherId}|${x.date}`))), g = new Map();
+  for (const a of auto) { const t = a.tid() || newOf(a.r); const e = g.get(t.id) || g.set(t.id, {type:AUTO_KIND, teacherId:t.id, rows:[], dupRows:0}).get(t.id);
+    if (seen.has(`${t.id}|${a.r.iso}`)) e.dupRows++; else e.rows.push({date:a.r.iso, in:a.inT}); }
+  for (const e of g.values()) { e.rows.sort((a, b) => a.date.localeCompare(b.date)); e.date = e.rows[0]?.date || ''; e.dup = !e.rows.length; if (e.dup) e.date = auto.find(a => (a.tid() || {}).id === e.teacherId)?.r.iso || ''; out.push(e); }
   out.sort((a, b) => a.date.localeCompare(b.date) || tName(a.teacherId).localeCompare(tName(b.teacherId), 'ar'));
   return {events:out, newT:[...newT.values()], nidFix, hol:[...hol].sort()};
 }
@@ -4717,12 +4744,12 @@ function hudhooriForm(){
 }
 function hdReview(R, fname){
   const nm = id => (R.newT.find(t => t.tmp === id) || {}).name || tName(id);
-  const ev = R.events, fresh = ev.filter(x => !x.dup && !x.info), perms = ev.filter(x => x.info).length, lates = fresh.filter(x => x.type === 'تأخر صباحي').length, abs = fresh.length - lates;
+  const ev = R.events, fresh = ev.filter(x => !x.dup && !x.info), perms = ev.filter(x => x.info).length, lates = fresh.filter(x => x.type === 'تأخر صباحي').length, autos = fresh.filter(x => x.type === AUTO_KIND).length, abs = fresh.length - lates - autos;
   const row = (x, i) => `<tr${x.dup || x.info ? ' style="opacity:.6"' : ''}><td><input type="checkbox" class="hd_ck" data-i="${i}" ${x.dup || x.info ? 'disabled' : 'checked'} aria-label="تحديد"></td>
-    <td>${esc(nm(x.teacherId))}${String(x.teacherId).startsWith('new:') ? ' <span class="chip info">جديد</span>' : ''}</td><td>${esc(dayName(x.date))} ${esc(hij(x.date))}</td>
-    <td>${x.info ? `<span class="chip info">${esc(x.perm)} — لا يُحسب تأخر</span>` : x.type === 'غياب' ? '<span class="chip bad">غياب</span>' : `<span class="chip warn">تأخر <b class="num">${esc(x.minutes)}</b> د</span>${x.perm ? ` <span class="chip info">${esc(x.perm)}</span>` : ''}`}</td>
+    <td>${esc(nm(x.teacherId))}${String(x.teacherId).startsWith('new:') ? ' <span class="chip info">جديد</span>' : ''}</td><td>${x.type === AUTO_KIND ? esc(nDays(x.rows.length || x.dupRows)) : `${esc(dayName(x.date))} ${esc(hij(x.date))}`}</td>
+    <td>${x.info ? `<span class="chip info">${esc(x.perm)} — لا يُحسب تأخر</span>` : x.type === AUTO_KIND ? `<span class="chip info">انصراف تلقائي — تنبيه</span> <span class="hint">${x.rows.length ? x.rows.map(r => esc(hij(r.date))).join('، ') : 'كل أيامه نُبّه عليها سابقًا'}</span>` : x.type === 'غياب' ? `<span class="chip bad">غياب</span>${x.stNote ? ` <span class="hint">${esc(x.stNote)}</span>` : ''}` : `<span class="chip warn">تأخر <b class="num">${esc(x.minutes)}</b> د</span>${x.perm ? ` <span class="chip info">${esc(x.perm)}</span>` : ''}`}</td>
     <td class="num">${x.inT ? `${esc(x.inT)}${x.info ? '' : ` <span class="hint">(البداية ${esc(x.start)})</span>`}` : '—'}</td><td>${x.dup ? 'مسجّل سابقًا' : ''}</td></tr>`;
-  modal('مراجعة تقرير حضوري', `<p style="margin:0"><b>${esc(fname)}</b> — حالات جديدة: <b class="num">${fresh.length}</b> (تأخر <b class="num">${lates}</b>، غياب <b class="num">${abs}</b>)${perms ? ` · استئذانات لا تُحسب ${perms}` : ''}${ev.length - fresh.length - perms ? ` · مسجّل سابقًا ${ev.length - fresh.length - perms}` : ''}</p>
+  modal('مراجعة تقرير حضوري', `<p style="margin:0"><b>${esc(fname)}</b> — حالات جديدة: <b class="num">${fresh.length}</b> (تأخر <b class="num">${lates}</b>، غياب <b class="num">${abs}</b>${autos ? `، تنبيه انصراف تلقائي <b class="num">${autos}</b>` : ''})${perms ? ` · استئذانات لا تُحسب ${perms}` : ''}${ev.length - fresh.length - perms ? ` · مسجّل سابقًا ${ev.length - fresh.length - perms}` : ''}</p>
     ${R.hol.length ? `<div class="notice-bar info">أيام اعتُبرت إجازة جماعية ولم تُحسب غيابًا: ${R.hol.map(d => esc(hij(d))).join('، ')}</div>` : ''}
     ${R.newT.length ? `<div class="notice-bar info">سيُضاف <b class="num">${R.newT.length}</b> موظفًا من الملف تلقائيًا (الاسم والسجل المدني والمسمى) لأنهم غير مسجلين في المنصة: ${R.newT.map(t => esc(t.name) + (t.title ? ` (${esc(t.title)})` : '')).join('، ')}. أضف جوالاتهم لاحقًا من «المعلمون والغياب» لإرسال المساءلات واتساب.</div>` : ''}
     ${ev.length ? `<div class="tablewrap" style="max-height:46vh;overflow:auto"><table class="tbl"><thead><tr><th><input type="checkbox" id="hd_all" checked aria-label="تحديد الكل"></th><th>المعلم</th><th>اليوم</th><th>الحالة</th><th>وقت الحضور</th><th></th></tr></thead><tbody>${ev.map(row).join('')}</tbody></table></div>` : '<p class="hint">لا توجد حالات تأخر أو غياب في هذا الملف.</p>'}
@@ -4749,8 +4776,13 @@ function hdReview(R, fname){
     const y = (set().year || '1448').replace(/\D/g, '') || '1448';
     let no = S.notices.reduce((m, x) => Math.max(m, parseInt(String(x.no || '').split('/')[0]) || 0), 0), nA = 0, nN = 0;
     for (const x of pick) {
+      if (x.type === AUTO_KIND) { // تنبيه only: not an absence and no minutes
+        if (!issue) continue; btn.textContent = `جارٍ الحفظ…`;
+        const n = {no:`${++no}/${y}`, teacherId:x.teacherId, kind:AUTO_KIND, rows:x.rows, date:x.date, issued:today(), minutes:'', period:'', lessonKey:null, note:'من تقرير حضوري',
+          status:'issued', byRole:who.role, byName:who.name, principalSig:{img:sig, name:who.name, at:Date.now(), by:me.id}, attachments:[], createdAt:Date.now(), by:me.id, source:'hudhoori'};
+        if (await put('notices/' + newId('notices'), n)) nN++; continue; }
       btn.textContent = `جارٍ الحفظ ${nA + 1} من ${pick.length}…`;
-      const note = x.type === 'غياب' ? 'من تقرير حضوري' : `وقت الحضور ${x.inT} وبداية الدوام ${x.start} — من تقرير حضوري`, permInfo = x.perm || '';
+      const note = x.type === 'غياب' ? (x.stNote ? x.stNote + ' — ' : '') + 'من تقرير حضوري' : `وقت الحضور ${x.inT} وبداية الدوام ${x.start} — من تقرير حضوري`, permInfo = x.perm || '';
       const a = {teacherId:x.teacherId, type:x.type, date:x.date, minutes:x.minutes, note, permInfo, inTime:x.inT || '', source:'hudhoori', createdAt:Date.now(), by:me.id};
       const aid = newId('absences'); if (!await put('absences/' + aid, a)) break; nA++;
       if (!issue) continue;
@@ -4759,7 +4791,7 @@ function hdReview(R, fname){
       const nid = newId('notices'); if (!await put('notices/' + nid, n)) break; nN++;
       await put('absences/' + aid, {noticeId:nid}, true);
     }
-    closeModal(); toast(issue ? `سُجّلت ${nA} حالة وصدرت ${nN} مساءلة` : `سُجّلت ${nA} حالة`);
+    closeModal(); toast(issue ? `سُجّلت ${nA} حالة وصدر ${nN} مساءلة وتنبيه` : `سُجّلت ${nA} حالة`);
     if (issue && nN) go('notices'); else render(true);
   };
 }
