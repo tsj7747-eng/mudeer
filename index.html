@@ -351,7 +351,7 @@ const MODE = T_ARG ? 'teacher' : hashArg('p') ? 'parent' : 'admin';
 document.documentElement.classList.toggle('portal', MODE !== 'admin');
 const KEY = T_ARG || hashArg('p');
 let token = store.get('mdr.token');
-const APP_VER = '4.16'; // ارفعه مع site/version.json في كل نشر
+const APP_VER = '4.17'; // ارفعه مع site/version.json في كل نشر
 const DEV = store.get('mdr.dev') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('mdr.dev', DEV);
 const devInfo = () => { const u = navigator.userAgent; return {device:DEV, deviceName:`${/iPhone|iPad/.test(u) ? 'آيفون' : /Android/.test(u) ? 'أندرويد' : 'كمبيوتر'} · ${/Edg/.test(u) ? 'Edge' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'متصفح'}`}; };
 const ERR = {
@@ -4645,7 +4645,7 @@ function hdEvents(recs){
   const day = {}; for (const r of recs) { const k = cat(r.st); if (k === 'weekend') continue; const d = day[r.iso] ||= {n:0, a:0}; d.n++; if (k === 'absent') d.a++; }
   const hol = new Set(Object.entries(day).filter(([, v]) => v.n >= 3 && v.a / v.n >= 0.8).map(([d]) => d));
   const have = new Set(S.absences.map(a => `${a.teacherId}|${a.date}|${a.type}`));
-  const out = [], unmatched = new Map(), nidFix = new Map();
+  const out = [], newT = new Map(), nidFix = new Map();
   for (const r of recs) {
     const k = cat(r.st); if (k === 'leave' || k === 'weekend') continue;
     let t = byNid.get(r.nid);
@@ -4657,11 +4657,12 @@ function hdEvents(recs){
       if (m != null && m > hdMin(st)) ev = {type:'تأخر صباحي', minutes:String(m - hdMin(st)), inT:hdHHMM(m), start:st};
     }
     if (!ev) continue;
-    if (!t) { if (!/معلم/.test(r.title) && r.title) continue; unmatched.set(r.nid || r.name, r.name); continue; }
+    if (!t) { if (!/معلم/.test(r.title) && r.title) continue; // non-teaching staff are not part of the platform
+      const k = r.nid || hdNorm(r.name); if (!newT.has(k)) newT.set(k, {tmp:'new:' + k, name:r.name, nid:r.nid}); t = {id:newT.get(k).tmp}; }
     out.push({...ev, teacherId:t.id, date:r.iso, dup:have.has(`${t.id}|${r.iso}|${ev.type}`)});
   }
   out.sort((a, b) => a.date.localeCompare(b.date) || tName(a.teacherId).localeCompare(tName(b.teacherId), 'ar'));
-  return {events:out, unmatched:[...unmatched.values()], nidFix, hol:[...hol].sort()};
+  return {events:out, newT:[...newT.values()], nidFix, hol:[...hol].sort()};
 }
 function hdCfgForm(){
   const c = hdCfg();
@@ -4680,7 +4681,6 @@ function hdCfgForm(){
     try { localStorage.setItem('mdr.hdCfg', JSON.stringify(v)); } catch {} closeModal(); toast('حُفظت الأوقات'); };
 }
 function hudhooriForm(){
-  if (!S.teachers.length) return toast('أضف المعلمين أولًا', 'bad');
   modal('رفع تقرير حضوري', `<p style="margin:0">صدّر من «حضوري» تقرير <b>الحضور والانصراف</b> بصيغة Excel ثم ارفعه هنا. تُحسب الحالات تلقائيًا وتراجعها قبل الحفظ.</p>
     <div class="f full"><label for="h_file">ملف Excel من حضوري</label><input id="h_file" type="file" accept=".xlsx,.xls"></div>
     <p class="hint">بداية الدوام: الصيفي ${esc(hdCfg().sum)}، الشتوي ${esc(hdCfg().win)}، رمضان ${esc(hdCfg().ram)}. <button type="button" class="btn sm" data-act="hdCfg">تعديل الأوقات</button></p>`,
@@ -4692,14 +4692,15 @@ function hudhooriForm(){
   };
 }
 function hdReview(R, fname){
+  const nm = id => (R.newT.find(t => t.tmp === id) || {}).name || tName(id);
   const ev = R.events, fresh = ev.filter(x => !x.dup), lates = fresh.filter(x => x.type === 'تأخر صباحي').length, abs = fresh.length - lates;
   const row = (x, i) => `<tr${x.dup ? ' style="opacity:.55"' : ''}><td><input type="checkbox" class="hd_ck" data-i="${i}" ${x.dup ? 'disabled' : 'checked'} aria-label="تحديد"></td>
-    <td>${esc(tName(x.teacherId))}</td><td>${esc(dayName(x.date))} ${esc(hij(x.date))}</td>
+    <td>${esc(nm(x.teacherId))}${String(x.teacherId).startsWith('new:') ? ' <span class="chip info">جديد</span>' : ''}</td><td>${esc(dayName(x.date))} ${esc(hij(x.date))}</td>
     <td>${x.type === 'غياب' ? '<span class="chip bad">غياب</span>' : `<span class="chip warn">تأخر <b class="num">${esc(x.minutes)}</b> د</span>`}</td>
     <td class="num">${x.inT ? `${esc(x.inT)} <span class="hint">(البداية ${esc(x.start)})</span>` : '—'}</td><td>${x.dup ? 'مسجّل سابقًا' : ''}</td></tr>`;
   modal('مراجعة تقرير حضوري', `<p style="margin:0"><b>${esc(fname)}</b> — حالات جديدة: <b class="num">${fresh.length}</b> (تأخر <b class="num">${lates}</b>، غياب <b class="num">${abs}</b>)${ev.length > fresh.length ? ` · مسجّل سابقًا ${ev.length - fresh.length}` : ''}</p>
     ${R.hol.length ? `<div class="notice-bar info">أيام اعتُبرت إجازة جماعية ولم تُحسب غيابًا: ${R.hol.map(d => esc(hij(d))).join('، ')}</div>` : ''}
-    ${R.unmatched.length ? `<div class="notice-bar warn">لم أجد هؤلاء في قائمة المعلمين فلم تُحسب حالاتهم: ${R.unmatched.map(esc).join('، ')}. أضفهم أو اكتب سجلهم المدني في بطاقاتهم ثم ارفع الملف مرة ثانية.</div>` : ''}
+    ${R.newT.length ? `<div class="notice-bar info">سيُضاف <b class="num">${R.newT.length}</b> معلمًا من الملف تلقائيًا (الاسم والسجل المدني) لأنهم غير مسجلين في المنصة: ${R.newT.map(t => esc(t.name)).join('، ')}. أضف جوالاتهم لاحقًا من «المعلمون والغياب» لإرسال المساءلات واتساب.</div>` : ''}
     ${ev.length ? `<div class="tablewrap" style="max-height:46vh;overflow:auto"><table class="tbl"><thead><tr><th><input type="checkbox" id="hd_all" checked aria-label="تحديد الكل"></th><th>المعلم</th><th>اليوم</th><th>الحالة</th><th>وقت الحضور</th><th></th></tr></thead><tbody>${ev.map(row).join('')}</tbody></table></div>` : '<p class="hint">لا توجد حالات تأخر أو غياب في هذا الملف.</p>'}
     ${fresh.length ? `<label class="check f full"><input type="checkbox" id="hd_issue" checked> إصدار مساءلة لكل حالة محددة (تُكتب فيها مدة التأخر ووقت الحضور)</label>
     <div id="hd_sig">${byField('n_by', 'المُصدر')}${sigField('sig_p', 'توقيع المُصدر (مرة واحدة لكل المساءلات)', '')}</div>` : ''}`,
@@ -4716,6 +4717,11 @@ function hdReview(R, fname){
     if (issue) { who = byPick('n_by'); if (!who) return; sig = pads.sig_p?.data(); if (!sig) return toast('وقّع في المربع قبل الإصدار', 'bad'); }
     const btn = $('#ok'); btn.disabled = true;
     for (const [tid, nid] of R.nidFix) await put('teachers/' + tid, {nid}, true); // remember the civil ID matched by name
+    const ids = {}; // create the teachers that came only from the file, for the cases being saved
+    for (const t of R.newT) { if (!pick.some(x => x.teacherId === t.tmp)) continue; const id = newId('teachers');
+      if (!await put('teachers/' + id, {name:t.name, specialty:'', phone:'', nid:t.nid || '', key:rnd(16), emp:'perm', source:'hudhoori', createdAt:Date.now()})) { btn.disabled = false; return; }
+      ids[t.tmp] = id; }
+    pick.forEach(x => { if (ids[x.teacherId]) x.teacherId = ids[x.teacherId]; });
     const y = (set().year || '1448').replace(/\D/g, '') || '1448';
     let no = S.notices.reduce((m, x) => Math.max(m, parseInt(String(x.no || '').split('/')[0]) || 0), 0), nA = 0, nN = 0;
     for (const x of pick) {
