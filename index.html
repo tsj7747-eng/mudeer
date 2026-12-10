@@ -351,7 +351,7 @@ const MODE = T_ARG ? 'teacher' : hashArg('p') ? 'parent' : 'admin';
 document.documentElement.classList.toggle('portal', MODE !== 'admin');
 const KEY = T_ARG || hashArg('p');
 let token = store.get('mdr.token');
-const APP_VER = '4.22'; // ارفعه مع site/version.json في كل نشر
+const APP_VER = '4.23'; // ارفعه مع site/version.json في كل نشر
 const DEV = store.get('mdr.dev') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('mdr.dev', DEV);
 const devInfo = () => { const u = navigator.userAgent; return {device:DEV, deviceName:`${/iPhone|iPad/.test(u) ? 'آيفون' : /Android/.test(u) ? 'أندرويد' : 'كمبيوتر'} · ${/Edg/.test(u) ? 'Edge' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'متصفح'}`}; };
 const ERR = {
@@ -581,6 +581,8 @@ const BY = {'مدير المدرسة':() => [principal(), set().phone], 'وكي�
 const byName = r => BY[r || 'مدير المدرسة']()[0] || '';
 const byField = (id, label) => `<div class="f"><label for="${id}">${label}</label><select id="${id}">${Object.keys(BY).map(r => `<option value="${r}">${r}: ${esc(byName(r) || '—')}</option>`).join('')}</select></div>`;
 const byPick = id => { const r = fval(id); if (byName(r)) return {role:r, name:byName(r)}; toast('أضف اسم الوكيل من الإعدادات أولًا', 'bad'); return null; };
+const nNote = n => String(n.note || '').replace(/،\s*ومسجّل .*?(?=\s—\s|$)/, ''); // the Hudhoori permission is for the principal only
+const nPerm = n => n.permInfo || (String(n.note || '').match(/ومسجّل (.*?)(?=\s—\s|$)/) || [])[1] || '';
 const KINDS = ['غياب','تأخر صباحي','خروج قبل نهاية الدوام',EXIT_KIND,'عدم دخول حصة','التأخر عن الحصة','ترك الطلاب دون إشراف','عدم تسليم الخطط أو الرصد','الإخلال بالمناوبة','مخالفة إدارية أخرى'];
 const byPeriod = k => /حصة/.test(k);
 const DECISIONS = {
@@ -597,7 +599,7 @@ function exitDoc(n){ const t = teacher(n.teacherId) || {name:n.teacherName}; con
   <h4>ثانيًا: المساءلة</h4><p>المكرم المعلم/ <b>${esc(t.name)}</b> &nbsp; وفقه الله<br>السلام عليكم ورحمة الله وبركاته، وبعد:</p>
   <p>بناء على ما لوحظ من خروجكم من مقر العمل بعد إثبات حضوركم، دون استئذان مسبق من إدارة المدرسة، وذلك على النحو الموضح أدناه:</p>
   <table><tr><th>اليوم</th><th>التاريخ</th><th>وقت إثبات الحضور</th><th>وقت الخروج</th><th>الحصص التي لم تُنفَّذ</th></tr>${rows.map(r => `<tr><td>${esc(dayName(r.date))}</td><td>${esc(hij(r.date))}</td><td>${esc(tm(r.in) || '')}</td><td>${esc(tm(r.out) || '')}</td><td>${esc(r.per || '')}</td></tr>`).join('')}</table>
-  <p>نأمل منكم إيضاح أسباب الخروج دون إذن، وإرفاق ما يؤيد عذركم إن وُجد. وتقبلوا تحياتنا،</p>${n.note ? `<p>ملاحظة: ${esc(n.note)}</p>` : ''}
+  <p>نأمل منكم إيضاح أسباب الخروج دون إذن، وإرفاق ما يؤيد عذركم إن وُجد. وتقبلوا تحياتنا،</p>${nNote(n) ? `<p>ملاحظة: ${esc(nNote(n))}</p>` : ''}
   ${sigRow(n.byRole || 'مدير المدرسة', n.byName || principal(), n.principalSig)}
   <h4>ثالثًا: إفادة المعلم</h4><p>سعادة ${esc(n.byRole || 'مدير المدرسة')} &nbsp; المحترم<br>السلام عليكم ورحمة الله وبركاته، وبعد: أفيدكم بأن خروجي كان للأسباب الآتية:</p>
   ${n.reply ? `<p style="white-space:pre-wrap">${esc(n.reply)}</p>` : '<p class="pend">لم يرد المعلم بعد.</p>'}
@@ -685,7 +687,7 @@ function noticeDoc(n){
   <h4>ثانيًا: إشعار ${esc(n.byRole || 'مدير المدرسة')}</h4>
   <p>المكرم الأستاذ/ <b>${esc(t.name)}</b> &nbsp; وفقه الله<br>السلام عليكم ورحمة الله وبركاته، وبعد:</p>
   <p>إنه في يوم ${esc(dayName(n.date))} الموافق ${esc(hij(n.date))} ${esc(kindSentence(n))}، وعليه نأمل إيضاح أسباب ذلك وتقديم ما يؤيد عذركم خلال ثلاثة أيام عمل من تاريخه.</p>
-  ${n.note ? `<p>ملاحظة: ${esc(n.note)}</p>` : ''}
+  ${nNote(n) ? `<p>ملاحظة: ${esc(nNote(n))}</p>` : ''}
   ${sigRow(n.byRole || 'مدير المدرسة', n.byName || principal(), n.principalSig)}
   <h4>ثالثًا: إفادة المعلم</h4>
   ${n.reply ? `<p>سعادة ${esc(n.byRole || 'مدير المدرسة')}، أفيدكم بأن ${esc(n.kind)} المشار إليه كان للأسباب التالية:</p><p style="white-space:pre-wrap">${esc(n.reply)}</p>` : '<p class="pend">لم يرد المعلم بعد.</p>'}
@@ -848,7 +850,7 @@ function vTeachers(){
   return head('المعلمون والغياب', 'أسماء المعلمين وأرقام جوالاتهم وسجل الغياب والتأخر لكل معلم.',
     (isAdmin() ? `<button class="btn pri" data-act="recAbs">تسجيل غياب أو تأخر</button><button class="btn pri" data-act="hudhoori">رفع تقرير حضوري</button><button class="btn" data-act="addTeacher">إضافة معلم</button><button class="btn" data-act="bulkTeachers">إضافة مجموعة</button><button class="btn" data-act="importTeachers">استيراد من Excel</button><button class="btn" data-act="leaveAdd">تسجيل إجازة أو استئذان</button><button class="btn" data-act="sendLinks">إرسال الروابط للجميع</button><button class="btn" data-act="pdfNew" data-id="teachers">PDF للتوقيع</button>` : '') + `<button class="btn" data-act="exportAbs">تنزيل سجل الغياب</button>`) + loadingNote() + leavesPanel() +
     (S.teachers.length ? '<div class="notice-bar info">لكل معلم رابط خاص ثابت، تظهر فيه كل تعاميمه ومساءلاته. يكفي إرساله مرة واحدة، ثم تُبلَّغ المجموعة برسالة واحدة.</div>' : '') +
-    selBar('teachers', S.teachers) + (S.teachers.length ? `<div class="tablewrap"><table class="tbl"><thead><tr>${UI.sel?.c === 'teachers' ? '<th></th>' : ''}<th>المعلم</th><th>الجوال</th><th>غياب</th><th>تأخر وخروج</th><th>مساءلات</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+    hdArchive() + selBar('teachers', S.teachers) + (S.teachers.length ? `<div class="tablewrap"><table class="tbl"><thead><tr>${UI.sel?.c === 'teachers' ? '<th></th>' : ''}<th>المعلم</th><th>الجوال</th><th>غياب</th><th>تأخر وخروج</th><th>مساءلات</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
       : `<div class="empty">لا يوجد معلمون بعد. ${isAdmin() ? 'اضغط «إضافة مجموعة» والصق الأسماء والأرقام دفعة واحدة.' : ''}</div>`);
 }
 
@@ -1032,7 +1034,7 @@ function issueForm(tid, pre){
 function viewNotice(id, fallback){
   const n = S.notices.find(x => x.id === id) || (fallback ? {...fallback, id} : null); if (!n) return;
   const t = teacher(n.teacherId); const wa = t && waLink(t.phone, noticeMsg(n));
-  modal('مساءلة رقم ' + n.no, noticeDoc(n),
+  modal('مساءلة رقم ' + n.no, (isAdmin() && nPerm(n) ? `<div class="notice-bar info">للمدير فقط (لا يظهر للمعلم): مسجّل ${esc(nPerm(n).replace(/^مسجّل /, ''))}</div>` : '') + noticeDoc(n),
     `${nOverdue(n) && isAdmin() ? `<button class="btn pri" data-act="escalate" data-id="${id}">الإجراء التالي: انتهت المهلة</button>` : ''}${n.status === 'issued' ? `<button class="btn ${nOverdue(n) && isAdmin() ? '' : 'pri'}" data-act="reply" data-id="${id}">إفادة المعلم وتوقيعه</button>` : ''}
      ${n.status === 'replied' && isAdmin() ? `<button class="btn pri" data-act="decide" data-id="${id}">قرار المدير وتوقيعه</button>` : ''}
      ${!isAdmin() ? '' : wa ? `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">إرسال للمعلم واتساب</a>` : (t && !t.phone ? '<span class="chip mute">أضف جوال المعلم لإرسال واتساب</span>' : '')}
@@ -4656,7 +4658,7 @@ function hdEvents(recs){
     else if (k === 'perm') { // arrival permission: lateness still counts from the official start; the permission is only noted
       // Hudhoori gives only the permission's length, not when it started, so show just what the file says
       const m = hdIn(r.inT), st = hdStart(r.iso, cfg), d = hdIn(r.perm), o = hdIn(r.outT);
-      const pTxt = `مسجّل ${r.st} في حضوري` + (d ? ` مدته ${hdHHMM(d)}` : '') + (o != null ? `، وقت الانصراف ${hdHHMM(o)}` : '');
+      const pTxt = `${r.st} في حضوري` + (d ? ` مدته ${hdHHMM(d)}` : '') + (o != null ? `، وقت الانصراف ${hdHHMM(o)}` : '');
       if (m != null && m > hdMin(st)) ev = {type:'تأخر صباحي', minutes:String(m - hdMin(st)), inT:hdHHMM(m), start:st, perm:pTxt};
     }
     else if (k === 'ok') {
@@ -4671,6 +4673,19 @@ function hdEvents(recs){
   }
   out.sort((a, b) => a.date.localeCompare(b.date) || tName(a.teacherId).localeCompare(tName(b.teacherId), 'ar'));
   return {events:out, newT:[...newT.values()], nidFix, hol:[...hol].sort()};
+}
+const HD_MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const hdMonName = k => { const [y, m] = k.split('-'); return `شهر ${+m} — ${HD_MON[+m - 1]} ${y}`; };
+async function hdKeep(f, recs){ // the month = the one most rows of the file fall in; a newer upload of the same month replaces it
+  const cnt = {}; recs.forEach(r => cnt[r.iso.slice(0, 7)] = (cnt[r.iso.slice(0, 7)] || 0) + 1);
+  const k = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0]; if (!k) return;
+  toast('جارٍ حفظ ملف ' + hdMonName(k) + '…'); const att = await uploadFile(f); if (!att) return;
+  if (await put('settings/school', {hdFiles:{...(set().hdFiles || {}), [k]:{...att, from:recs[0].iso, rows:recs.length}}}, true)) toast('حُفظ ملف ' + hdMonName(k));
+}
+function hdArchive(){
+  const F = set().hdFiles || {}, ks = Object.keys(F).sort().reverse(); if (!isAdmin() || !ks.length) return '';
+  return `<section class="panel" style="margin:10px 0"><h3>ملفات حضوري الشهرية</h3><p class="sub">كل ملف ترفعه يُحفظ في شهره، ورفع ملف جديد للشهر نفسه يحل محله.</p>
+    <div class="tools" style="flex-wrap:wrap">${ks.map(k => `<a class="btn sm" href="${esc(fileUrl(F[k].id))}" target="_blank" rel="noopener" download="${esc(F[k].name || 'حضوري ' + k + '.xlsx')}">📄 ${esc(hdMonName(k))}</a>`).join('')}</div></section>`;
 }
 function hdCfgForm(){
   const c = hdCfg();
@@ -4696,6 +4711,7 @@ function hudhooriForm(){
   $('#h_file').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     let recs; try { recs = await hdParse(f); } catch (err) { return toast(err.message || 'تعذّرت قراءة الملف', 'bad'); }
+    await hdKeep(f, recs);
     hdReview(hdEvents(recs), f.name);
   };
 }
@@ -4734,12 +4750,12 @@ function hdReview(R, fname){
     let no = S.notices.reduce((m, x) => Math.max(m, parseInt(String(x.no || '').split('/')[0]) || 0), 0), nA = 0, nN = 0;
     for (const x of pick) {
       btn.textContent = `جارٍ الحفظ ${nA + 1} من ${pick.length}…`;
-      const note = x.type === 'غياب' ? 'من تقرير حضوري' : x.perm ? `وقت الحضور ${x.inT} وبداية الدوام ${x.start}، و${x.perm} — من تقرير حضوري` : `وقت الحضور ${x.inT} وبداية الدوام ${x.start} — من تقرير حضوري`;
-      const a = {teacherId:x.teacherId, type:x.type, date:x.date, minutes:x.minutes, note, inTime:x.inT || '', source:'hudhoori', createdAt:Date.now(), by:me.id};
+      const note = x.type === 'غياب' ? 'من تقرير حضوري' : `وقت الحضور ${x.inT} وبداية الدوام ${x.start} — من تقرير حضوري`, permInfo = x.perm || '';
+      const a = {teacherId:x.teacherId, type:x.type, date:x.date, minutes:x.minutes, note, permInfo, inTime:x.inT || '', source:'hudhoori', createdAt:Date.now(), by:me.id};
       const aid = newId('absences'); if (!await put('absences/' + aid, a)) break; nA++;
       if (!issue) continue;
       const n = {no:`${++no}/${y}`, teacherId:x.teacherId, kind:x.type, rows:[], date:x.date, issued:today(), minutes:x.minutes, period:'', lessonKey:null, note,
-        status:'issued', byRole:who.role, byName:who.name, principalSig:{img:sig, name:who.name, at:Date.now(), by:me.id}, attachments:[], createdAt:Date.now(), by:me.id, absenceId:aid, source:'hudhoori'};
+        status:'issued', byRole:who.role, byName:who.name, principalSig:{img:sig, name:who.name, at:Date.now(), by:me.id}, attachments:[], createdAt:Date.now(), by:me.id, absenceId:aid, source:'hudhoori', permInfo};
       const nid = newId('notices'); if (!await put('notices/' + nid, n)) break; nN++;
       await put('absences/' + aid, {noticeId:nid}, true);
     }
